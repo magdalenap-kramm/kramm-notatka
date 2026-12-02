@@ -139,7 +139,7 @@ async function zrobBrief(email) {
   // tabela KRAMM: piątkowe przypomnienie i umowy do przedłużenia -> zadania na dziś
   const tab = await tabela.sprawdz({ api: g.klient(await g.tokenDostepu(a, GOOGLE_CLIENT_SECRET.value().trim())), ref, agentka: a }).catch(e => { if (e.kod) throw e; return { zadania: [] }; });
   // ostatni dzień roboczy miesiąca: zadanie zaznaczenia dyżurów na kolejny miesiąc
-  if (dyzury.czyOstatniRoboczy(dzis)) {
+  if (a.dyzury !== false && dyzury.czyOstatniRoboczy(dzis)) {
     const nast = dyzury.kolejnyMiesiac(dyzury.miesiacZ(dzis));
     const zRef = ref.collection('zadania').doc(`dyzury-${nast}`);
     if (!(await zRef.get()).exists) await zRef.set({ dzien: dzis, tekst: `Zaznacz swoje dyżury na ${dyzury.nazwaMiesiaca(nast)} - karta „Dyżury” w Asystentce`, zrobione: false, utworzono: Date.now(), od: 'Asystentka' });
@@ -191,7 +191,7 @@ const czyMenadzerka = email => MENADZERKI.includes(String(email || '').toLowerCa
 function profil(a) {
   return { email: a.email, imie: a.imie, foto: a.foto, godzina: a.godzina, dniRobocze: a.dniRobocze !== false, punkty: a.punkty || [],
     powiadomienia: (a.push || []).filter(dobraSub).length, polaczenie: a.polaczenie || 'ok',
-    arkusze: (a.arkusze || []).map(x => ({ id: x.id, nazwa: x.nazwa })), zakladkaTabeli: a.zakladkaTabeli || '', tourWidziany: !!a.tourWidziany, czujkaMaile: a.czujkaMaile !== false, czujkaLeady: a.czujkaLeady !== false,
+    arkusze: (a.arkusze || []).map(x => ({ id: x.id, nazwa: x.nazwa })), zakladkaTabeli: a.zakladkaTabeli || '', tourWidziany: !!a.tourWidziany, czujkaMaile: a.czujkaMaile !== false, dyzury: a.dyzury !== false, czujkaLeady: a.czujkaLeady !== false,
     menadzerka: czyMenadzerka(a.email), adminka: czyAdminka(a.email),
     brakZgod: g.ZAKRESY.filter(z => z.startsWith('https') && !String(a.zakres || '').includes(z)).length > 0 };
 }
@@ -222,6 +222,7 @@ exports.api = onRequest({ region: REGION, secrets: SEKRETY, cors: [/^https:\/\/m
         if (body.tourWidziany) zm.tourWidziany = true;
         if (body.czujkaMaile !== undefined) zm.czujkaMaile = !!body.czujkaMaile;
         if (body.czujkaLeady !== undefined) zm.czujkaLeady = !!body.czujkaLeady;
+        if (body.dyzury !== undefined) zm.dyzury = !!body.dyzury;
         if (body.zakladkaTabeli !== undefined) zm.zakladkaTabeli = String(body.zakladkaTabeli).slice(0, 60);
         if (Array.isArray(body.punkty)) zm.punkty = body.punkty.map(p => String(p).trim()).filter(Boolean).slice(0, 15);
         await ref.update(zm);

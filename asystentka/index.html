@@ -151,12 +151,16 @@
       <div style="display:flex;gap:8px;margin-top:10px"><input type="text" id="noweZadanie" placeholder="Dopisz zadanie"><button class="jasny" style="flex:none;padding:0 16px;border-radius:14px" id="btnDodajZadanie">Dodaj</button></div>
     </div>
     <div class="karta" id="kartaDyzury">
-      <h3 style="margin-top:0">Dyżury<small>dotknij dnia, żeby zaznaczyć swój dyżur</small></h3>
+      <h3 style="margin-top:0">Dyżury</h3>
       <div id="dyzuryPrompt" class="dyzur-dzis ukryty"></div>
+      <button class="glowny jasny" id="btnUstawDyzury">Ustaw dyżury</button>
+      <div id="dyzPanel" class="ukryty" style="margin-top:10px">
+      <p class="info" style="margin:0 0 8px">Dotknij dnia, żeby zaznaczyć albo usunąć swój dyżur.</p>
       <div class="dni"><button id="dyzWstecz" aria-label="Poprzedni miesiąc">‹</button><b id="dyzMiesiac"></b><button id="dyzDalej" aria-label="Następny miesiąc">›</button></div>
       <div class="kal" id="kalDyzury"></div>
       <div id="dyzStatus" style="text-align:center;font-size:14px;margin-top:8px;min-height:18px"></div>
       <p class="info" style="margin:4px 0 0">Twój dyżur zapisze się też w Twoim Kalendarzu Google. Dyżury na kolejny miesiąc zaznaczamy w ostatni dzień roboczy miesiąca.</p>
+      </div>
     </div>
     <div class="karta ukryty" id="kartaPytania">
       <h3 style="margin-top:0">Pytania do Żanny<small>odpowie w wolnej chwili</small></h3>
@@ -263,13 +267,14 @@
     </div>
     <div class="karta">
       <h3>Na telefonie</h3>
-      <p class="info" style="text-align:center">Wersja 2.12 (b)</p>
+      <p class="info" style="text-align:center">Wersja 2.12 (c)</p>
       <button class="glowny jasny" id="btnTour" style="margin-bottom:8px">Pokaż wprowadzenie do aplikacji</button>
       <button class="glowny" id="btnIkona">Dodaj ikonę Asystentki KRAMM na pulpit</button>
       <p class="info" id="ikonaInfo"></p>
       <p class="info" style="margin:12px 0 4px"><b>Powiadomienia w ciągu dnia</b> (dni robocze 7-20, sprawdzam co 15 minut)</p>
       <div class="przel"><input type="checkbox" id="czujkaMaile"><label for="czujkaMaile" style="margin:0;text-transform:none;letter-spacing:0;font-size:15px;color:var(--tekst)">Pilne maile od klientów</label></div>
       <div class="przel"><input type="checkbox" id="czujkaLeady"><label for="czujkaLeady" style="margin:0;text-transform:none;letter-spacing:0;font-size:15px;color:var(--tekst)">Nowe leady w pilnowanych arkuszach</label></div>
+      <div class="przel"><input type="checkbox" id="mamDyzury"><label for="mamDyzury" style="margin:0;text-transform:none;letter-spacing:0;font-size:15px;color:var(--tekst)">Biorę udział w dyżurach (karta „Dyżury” i przypomnienie w ostatni dzień roboczy miesiąca)</label></div>
       <p class="info">Wiadomości i zadania od dziewczyn przychodzą zawsze od razu.</p>
       <details class="info instr"><summary><b>iPhone - krok po kroku</b></summary>
         <p class="krok-t">1. Ikona Asystentki na ekranie</p>
@@ -448,7 +453,7 @@ function pokazProfil() {
   $('#godzina').value = profil.godzina || '07:30'; $('#dniRobocze').checked = profil.dniRobocze;
   rysujArkusze(); stanPush();
   $('#banerZgod').classList.toggle('ukryty', !profil.brakZgod);
-  $('#czujkaMaile').checked = profil.czujkaMaile !== false; $('#czujkaLeady').checked = profil.czujkaLeady !== false;
+  $('#czujkaMaile').checked = profil.czujkaMaile !== false; $('#mamDyzury').checked = profil.dyzury !== false; $('#kartaDyzury').classList.toggle('ukryty', profil.dyzury === false); $('#czujkaLeady').checked = profil.czujkaLeady !== false;
 }
 function rysujArkusze() {
   const l = (profil && profil.arkusze) || [];
@@ -574,6 +579,7 @@ const MIES_D = ['styczeń', 'luty', 'marzec', 'kwiecień', 'maj', 'czerwiec', 'l
 let dyzM = null, dyzDane = null;
 const mPlus = (m, n) => { const [r, mm] = m.split('-').map(Number); const d = new Date(Date.UTC(r, mm - 1 + n, 1)); return d.toISOString().slice(0, 7); };
 async function ladujDyzury(m) {
+  if (profil && profil.dyzury === false) return;
   dyzM = m || dyzM || dzisISO().slice(0, 7);
   $('#dyzMiesiac').textContent = `${MIES[+dyzM.slice(5) - 1]} ${dyzM.slice(0, 4)}`;
   try {
@@ -586,7 +592,7 @@ async function ladujDyzury(m) {
       if (r.zaznaczDzis === dyzM) ma = Object.values(r.dni).some(l => l.some(o => o.email === r.ja));
       else { const n = await api('dyzury_miesiac', { miesiac: r.zaznaczDzis }).catch(() => null); ma = n && Object.values(n.dni).some(l => l.some(o => o.email === r.ja)); }
       $('#dyzuryPrompt').classList.toggle('ukryty', ma);
-      $('#dyzuryPrompt').innerHTML = ma ? '' : `📅 Dziś zaznaczamy dyżury na <b>${MIES_D[+r.zaznaczDzis.slice(5) - 1]}</b>. Przejdź strzałką na kolejny miesiąc i dotknij swoich dni.`;
+      $('#dyzuryPrompt').innerHTML = ma ? '' : `📅 Dziś zaznaczamy dyżury na <b>${MIES_D[+r.zaznaczDzis.slice(5) - 1]}</b>. Naciśnij „Ustaw dyżury”, przejdź strzałką na kolejny miesiąc i dotknij swoich dni.`;
     } else $('#dyzuryPrompt').classList.add('ukryty');
   } catch (e) { $('#kalDyzury').innerHTML = `<div class="pusto" style="grid-column:1/-1">${esc(e.message)}</div>`; }
 }
@@ -1164,6 +1170,8 @@ $('#btnUst').onclick = () => { ladujBaze(); pokaz('#ekranUst'); $('#komunikat').
 $('#btnWroc').onclick = () => pokaz('#ekranGlowny');
 $('#btnPush').onclick = wlaczPush;
 $('#btnSzukajArkusza').onclick = szukajArkusza;
+$('#mamDyzury').onchange = async () => { try { profil = (await api('ustawienia', { dyzury: $('#mamDyzury').checked })).profil; $('#kartaDyzury').classList.toggle('ukryty', profil.dyzury === false); } catch (e) { $('#komunikat').textContent = e.message; } };
+$('#btnUstawDyzury').onclick = () => { const otw = $('#dyzPanel').classList.toggle('ukryty') === false; $('#btnUstawDyzury').textContent = otw ? 'Zwiń kalendarz' : 'Ustaw dyżury'; if (otw) ladujDyzury(); };
 ['czujkaMaile', 'czujkaLeady'].forEach(k => $('#' + k).onchange = async () => { try { profil = (await api('ustawienia', { [k]: $('#' + k).checked })).profil; } catch (e) { $('#komunikat').textContent = e.message; } });
 $('#btnZakladkaZapisz').onclick = () => { const v = $('#wyborZakladki').value; if (!v) { $('#wyborZakladki').focus(); return; } zapiszZakladke(v); };
 $('#btnZakladkaPomin').onclick = () => zapiszZakladke('-');
