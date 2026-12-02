@@ -32,6 +32,7 @@ Zasady:
 - Nadawców maili przedstawiaj imieniem i nazwiskiem albo nazwą firmy, ustalonymi z nagłówka lub z podpisu na końcu maila. Nie czytaj na głos adresów e-mail.
 - Nie wymyślaj faktów. Jeśli czegoś nie ma w danych, pomiń. Jeśli źródło danych jest niedostępne, powiedz o tym jednym zdaniem.
 - Nieprzeczytane wiadomości od dziewczyn z KRAMM wymień w "mowa" (kto i czego dotyczy); sprawy do zrobienia z nich dodaj do "dzis".
+- Jeśli lista dyzur_dzis_w_biurze nie jest pusta, powiedz w "mowa" jednym zdaniem, kto ma dziś dyżur (jeśli to sama agentka - "Dziś masz dyżur").
 - Zadania z listy agentki na dziś i zaległe umieść w "dzis" (zaległe z dopiskiem "zaległe"), zadania na jutro w "jutro".
 - Najpierw wypełnij listy dzis, maile, kontakty i jutro. W "mowa" podaj tylko, ile nowych wpisów jest w każdym arkuszu (np. "W arkuszu Leady masz 3 nowe wpisy"), bez wymieniania osób z arkuszy. Każda osoba, mail i sprawa wymieniona w "mowa" musi też być na odpowiedniej liście.
 - Na końcu "mowa" dodaj jedno zdanie: "Powiedz, na który mail odpisać, albo co dodać do kalendarza."`;
@@ -67,6 +68,7 @@ async function przygotuj(agentka, { sekret, klucz }) {
     ostatnie_rozmowy_z_notatki: dane.rozmowy,
     wiadomosci_od_dziewczyn_z_kramm: agentka.wiadomosciOdDziewczyn || [],
     zadania_z_listy_agentki: agentka.zadania || { dzis: [], jutro: [], zalegle: [] },
+    dyzur_dzis_w_biurze: agentka.dyzurDzis || [],
     arkusze_pilnowane: liczArkusze(dane).map(a => ({ nazwa: a.nazwa, nowe_wpisy_od_ostatniego_briefu: a.nowe })),
     niedostepne_zrodla: dane.braki
   };

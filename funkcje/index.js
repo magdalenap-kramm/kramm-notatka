@@ -13,6 +13,7 @@ const brief = require('./brief');
 const komendy = require('./komendy');
 const tabela = require('./tabela');
 const pytania = require('./pytania');
+const dyzury = require('./dyzury');
 const czujka = require('./czujka');
 
 admin.initializeApp();
@@ -137,6 +138,13 @@ async function zrobBrief(email) {
   const dzis = czas.dzien();
   // tabela KRAMM: piątkowe przypomnienie i umowy do przedłużenia -> zadania na dziś
   const tab = await tabela.sprawdz({ api: g.klient(await g.tokenDostepu(a, GOOGLE_CLIENT_SECRET.value().trim())), ref, agentka: a }).catch(e => { if (e.kod) throw e; return { zadania: [] }; });
+  // ostatni dzień roboczy miesiąca: zadanie zaznaczenia dyżurów na kolejny miesiąc
+  if (dyzury.czyOstatniRoboczy(dzis)) {
+    const nast = dyzury.kolejnyMiesiac(dyzury.miesiacZ(dzis));
+    const zRef = ref.collection('zadania').doc(`dyzury-${nast}`);
+    if (!(await zRef.get()).exists) await zRef.set({ dzien: dzis, tekst: `Zaznacz swoje dyżury na ${dyzury.nazwaMiesiaca(nast)} - karta „Dyżury” w Asystentce`, zrobione: false, utworzono: Date.now(), od: 'Asystentka' });
+  }
+  a.dyzurDzis = (await dyzury.dnia(db, dzis).catch(() => [])).map(o => o.imie);
   await zalegle(email);
   const [zd, zj, zz] = await Promise.all([zadaniaDnia(email, dzis), zadaniaDnia(email, czas.dodajDni(dzis, 1)), []]).catch(() => [[], [], []]);
   a.wiadomosciOdDziewczyn = (await noweWiadomosci(email).catch(() => [])).map(w => `${w.odImie}: ${w.tekst}`);
@@ -259,7 +267,8 @@ exports.api = onRequest({ region: REGION, secrets: SEKRETY, cors: [/^https:\/\/m
         const api = g.klient(await g.tokenDostepu(a, GOOGLE_CLIENT_SECRET.value().trim()));
         if (dzien === czas.dzien()) await zalegle(email);
         const [zadania, wydarzenia, zal] = await Promise.all([zadaniaDnia(email, dzien), g.wydarzenia(api, dzien, dzien).catch(() => []), []]);
-        return res.json({ dzien, zadania, zalegle: zal, wydarzenia: wydarzenia.map(e => ({ godzina: e.caly ? '' : e.start.slice(11, 16), tytul: e.tytul, miejsce: e.miejsce })) });
+        const dyzur = (await dyzury.dnia(db, dzien).catch(() => [])).map(o => o.imie);
+        return res.json({ dzien, zadania, zalegle: zal, dyzur, wydarzenia: wydarzenia.map(e => ({ godzina: e.caly ? '' : e.start.slice(11, 16), tytul: e.tytul, miejsce: e.miejsce })) });
       }
       case 'wiadomosci': {
         const [q, wy] = await Promise.all([ref.collection('wiadomosci').orderBy('czas', 'desc').limit(60).get(), ref.collection('wyslane').orderBy('czas', 'desc').limit(60).get()]);
@@ -292,6 +301,22 @@ exports.api = onRequest({ region: REGION, secrets: SEKRETY, cors: [/^https:\/\/m
         const pyt = String(body.pytanie || '').trim().slice(0, 1000), odp = String(body.odpowiedz || '').trim().slice(0, 2000);
         if (pyt && odp) await ref.collection('pytania_asystentka').add({ pytanie: pyt, odpowiedz: odp, zrodlo: body.zrodlo === 'baza' ? 'baza' : 'zanna', czas: Date.now() });
         return res.json({ ok: true });
+      }
+      case 'dyzury_miesiac': {
+        const m = /^\d{4}-\d{2}$/.test(body.miesiac || '') ? body.miesiac : dyzury.miesiacZ(czas.dzien());
+        const dni = await dyzury.miesiac(db, m);
+        const nast = dyzury.kolejnyMiesiac(dyzury.miesiacZ(czas.dzien()));
+        return res.json({ miesiac: m, dni, ja: email, edycja: m >= dyzury.miesiacZ(czas.dzien()) && m <= nast,
+          zaznaczDzis: dyzury.czyOstatniRoboczy() ? nast : null });
+      }
+      case 'dyzur_przelacz': {
+        const dzien = String(body.dzien || '');
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(dzien)) return res.status(400).json({ blad: 'Zły dzień' });
+        const m = dyzury.miesiacZ(dzien), teraz = dyzury.miesiacZ(czas.dzien());
+        if (m < teraz || m > dyzury.kolejnyMiesiac(teraz) || dzien < czas.dzien()) return res.status(400).json({ blad: 'Dyżury zaznaczasz na bieżący i kolejny miesiąc, od dziś' });
+        const api = g.klient(await g.tokenDostepu(a, GOOGLE_CLIENT_SECRET.value().trim()));
+        const jest = await dyzury.przelacz(db, { dzien, email, imie: a.nazwa || a.imie || email, api });
+        return res.json({ ok: true, jest });
       }
       case 'moje_pytania': {   // historia pytań agentki: do Żanny i rozwiązane przez Asystentkę
         const [doZ, asys] = await Promise.all([

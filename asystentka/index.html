@@ -57,6 +57,18 @@
   .klik { cursor:pointer; }
   .nr { display:inline-grid; place-items:center; width:22px; height:22px; border-radius:50%; background:var(--roz-j); color:var(--granat); font-size:12px; font-weight:500; margin-right:6px; }
   .pusto { color:var(--szary); font-size:14px; }
+  .dyzur-dzis { margin:-2px 0 10px; padding:8px 12px; border-radius:12px; background:#f6eef0; color:var(--granat); font-size:15px; }
+  .kal { display:grid; grid-template-columns:repeat(7,1fr); gap:4px; }
+  .kal .tn { text-align:center; font-size:12px; color:var(--szary); padding:2px 0; }
+  .kal button { min-height:54px; border:1px solid #efe5e1; border-radius:10px; background:#fff; font-family:inherit; padding:4px 2px; display:flex; flex-direction:column; align-items:center; gap:2px; color:var(--tekst); }
+  .kal button b { font-size:15px; }
+  .kal button i { font-style:normal; font-size:10px; line-height:1.2; color:var(--szary); max-width:100%; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; display:block; }
+  .kal button { min-width:0; overflow:hidden; }
+  .kal button.moj { background:var(--granat); border-color:var(--granat); color:#fff; }
+  .kal button.moj i { color:#f2d6de; }
+  .kal button.wkd { background:#faf6f4; }
+  .kal button.dzis { outline:2px solid #e8a3b5; }
+  .kal button:disabled { opacity:.45; }
   .szkic { white-space:pre-wrap; font-size:15px; line-height:1.5; background:#fffdfb; border:1px solid #eadfd8; border-radius:14px; padding:12px; margin:8px 0; }
   .przyciski { display:flex; gap:8px; margin-top:10px; }
   .przyciski button, .glowny { flex:1; padding:13px; border:0; border-radius:999px; background:var(--granat); color:#fff; font-size:15px; font-family:inherit; letter-spacing:.5px; }
@@ -134,8 +146,17 @@
     <div id="wiadomosci"></div>
     <div class="karta" id="kartaZadan">
       <div class="dni"><button id="dzienWstecz" aria-label="Poprzedni dzień">‹</button><b id="dzienNapis">Dziś</b><button id="dzienDalej" aria-label="Następny dzień">›</button></div>
+      <div id="dyzurDnia" class="dyzur-dzis ukryty"></div>
       <div id="listaZadan"><div class="pusto">Ładuję...</div></div>
       <div style="display:flex;gap:8px;margin-top:10px"><input type="text" id="noweZadanie" placeholder="Dopisz zadanie"><button class="jasny" style="flex:none;padding:0 16px;border-radius:14px" id="btnDodajZadanie">Dodaj</button></div>
+    </div>
+    <div class="karta" id="kartaDyzury">
+      <h3 style="margin-top:0">Dyżury<small>dotknij dnia, żeby zaznaczyć swój dyżur</small></h3>
+      <div id="dyzuryPrompt" class="dyzur-dzis ukryty"></div>
+      <div class="dni"><button id="dyzWstecz" aria-label="Poprzedni miesiąc">‹</button><b id="dyzMiesiac"></b><button id="dyzDalej" aria-label="Następny miesiąc">›</button></div>
+      <div class="kal" id="kalDyzury"></div>
+      <div id="dyzStatus" style="text-align:center;font-size:14px;margin-top:8px;min-height:18px"></div>
+      <p class="info" style="margin:4px 0 0">Twój dyżur zapisze się też w Twoim Kalendarzu Google. Dyżury na kolejny miesiąc zaznaczamy w ostatni dzień roboczy miesiąca.</p>
     </div>
     <div class="karta ukryty" id="kartaPytania">
       <h3 style="margin-top:0">Pytania do Żanny<small>odpowie w wolnej chwili</small></h3>
@@ -242,7 +263,7 @@
     </div>
     <div class="karta">
       <h3>Na telefonie</h3>
-      <p class="info" style="text-align:center">Wersja 2.12</p>
+      <p class="info" style="text-align:center">Wersja 2.12 (b)</p>
       <button class="glowny jasny" id="btnTour" style="margin-bottom:8px">Pokaż wprowadzenie do aplikacji</button>
       <button class="glowny" id="btnIkona">Dodaj ikonę Asystentki KRAMM na pulpit</button>
       <p class="info" id="ikonaInfo"></p>
@@ -440,6 +461,7 @@ const TOUR = [
   { el: '#micWrap', t: '1. Mów zamiast pisać', x: 'Dotknij mikrofonu i powiedz, czego potrzebujesz, np. „przeczytaj maile”, „odpisz Kowalskiemu, że pokażę mieszkanie w piątek”, „dodaj spotkanie jutro o 10”. Asystentka zawsze dopyta, zanim coś wyśle.' },
   { el: '#btnBrief', t: '2. Poranny brief', x: 'Codziennie rano asystentka przegląda kalendarz, pocztę i arkusze. Dotknij, żeby odsłuchać: co masz dziś, na które maile odpisać, do kogo zadzwonić.' },
   { el: '#kartaZadan', t: '3. Zadania na każdy dzień', x: 'Strzałkami przewijasz dni. Dopisujesz zadanie w polu albo głosem („na jutro zadzwonić do Pani Nowak”) i odhaczasz zrobione.' },
+  { el: '#kartaDyzury', t: 'Dyżury', x: 'W ostatni dzień roboczy miesiąca dotknij dni, w które masz dyżur na kolejny miesiąc. Każdego dnia nad zadaniami zobaczysz, kto ma dyżur.' },
   { el: '#kartaNapisz', t: '4. Wiadomości do dziewczyn', x: 'Wybierz osobę i napisz wiadomość albo wrzuć jej zadanie na konkretny dzień. Dostaniesz powiadomienie, gdy da OK, odrzuci z powodem albo wykona zadanie. Przesuń w lewo, żeby zobaczyć historię.' },
   { el: '#brief', t: '5. Brief na ekranie', x: 'Tu widać wszystko z briefu. Dotknij maila, żeby go odsłuchać - przeczytany zmienia kolor na różowy. Na samym dole jest „Przygotuj brief od nowa”.' },
   { el: '#btnUst', t: '6. Ikonka ludzika - Twój profil', x: 'Ludzik w prawym górnym rogu otwiera Twój profil i ustawienia. Znajdziesz tam:' },
@@ -530,6 +552,9 @@ async function ladujZadania(d) {
   try {
     const r = await api('zadania', { dzien: dzienZad });
     if (r.dzien !== dzienZad) return;
+    const dz = r.dyzur || [];
+    $('#dyzurDnia').classList.toggle('ukryty', !dz.length);
+    $('#dyzurDnia').innerHTML = dz.length ? `🛎️ <b>Dyżur ${dzienZad === dzisISO() ? 'dziś' : 'tego dnia'}:</b> ${esc(dz.join(', '))}` : '';
     const poz = z => `<div class="zad${z.zrobione ? ' zrob' : ''}"><input type="checkbox" data-zid="${esc(z.id)}" ${z.zrobione ? 'checked' : ''}><span>${esc(z.tekst)}${z.od ? `<i class="od">od ${esc(z.od)}</i>` : ''}${z.zalegle ? `<i class="od">zaległe z ${esc(nazwaDnia(z.dzien))}</i>` : ''}${!z.zrobione && z.zDnia && z.zDnia !== z.dzien ? `<i class="od">przeniesione z ${esc(nazwaDnia(z.zDnia))}</i>` : ''}</span><button data-zusun="${esc(z.id)}" aria-label="Usuń">×</button></div>`;
     const lista = [...(r.zalegle || []).map(z => ({ ...z, zalegle: true })), ...r.zadania];
     $('#listaZadan').innerHTML = (lista.length ? lista.map(poz).join('') : '<div class="pusto">Brak zadań na ten dzień.</div>') +
@@ -543,6 +568,49 @@ async function ladujZadania(d) {
     document.querySelectorAll('[data-zusun]').forEach(b => b.onclick = async () => { try { await api('zadanie_usun', { id: b.dataset.zusun }); ladujZadania(); } catch (e) { info(e.message); } });
   } catch (e) { $('#listaZadan').innerHTML = `<div class="pusto">${esc(e.message)}</div>`; }
 }
+// ---------- dyżury ----------
+const MIES = ['Styczeń', 'Luty', 'Marzec', 'Kwiecień', 'Maj', 'Czerwiec', 'Lipiec', 'Sierpień', 'Wrzesień', 'Październik', 'Listopad', 'Grudzień'];
+const MIES_D = ['styczeń', 'luty', 'marzec', 'kwiecień', 'maj', 'czerwiec', 'lipiec', 'sierpień', 'wrzesień', 'październik', 'listopad', 'grudzień'];
+let dyzM = null, dyzDane = null;
+const mPlus = (m, n) => { const [r, mm] = m.split('-').map(Number); const d = new Date(Date.UTC(r, mm - 1 + n, 1)); return d.toISOString().slice(0, 7); };
+async function ladujDyzury(m) {
+  dyzM = m || dyzM || dzisISO().slice(0, 7);
+  $('#dyzMiesiac').textContent = `${MIES[+dyzM.slice(5) - 1]} ${dyzM.slice(0, 4)}`;
+  try {
+    const r = await api('dyzury_miesiac', { miesiac: dyzM });
+    if (r.miesiac !== dyzM) return;
+    dyzDane = r; rysujDyzury();
+    // ostatni dzień roboczy: przypomnienie, jeśli brak zaznaczeń na kolejny miesiąc
+    if (r.zaznaczDzis) {
+      let ma = false;
+      if (r.zaznaczDzis === dyzM) ma = Object.values(r.dni).some(l => l.some(o => o.email === r.ja));
+      else { const n = await api('dyzury_miesiac', { miesiac: r.zaznaczDzis }).catch(() => null); ma = n && Object.values(n.dni).some(l => l.some(o => o.email === r.ja)); }
+      $('#dyzuryPrompt').classList.toggle('ukryty', ma);
+      $('#dyzuryPrompt').innerHTML = ma ? '' : `📅 Dziś zaznaczamy dyżury na <b>${MIES_D[+r.zaznaczDzis.slice(5) - 1]}</b>. Przejdź strzałką na kolejny miesiąc i dotknij swoich dni.`;
+    } else $('#dyzuryPrompt').classList.add('ukryty');
+  } catch (e) { $('#kalDyzury').innerHTML = `<div class="pusto" style="grid-column:1/-1">${esc(e.message)}</div>`; }
+}
+function rysujDyzury() {
+  const r = dyzDane, [rok, mm] = dyzM.split('-').map(Number);
+  const ile = new Date(Date.UTC(rok, mm, 0)).getUTCDate(), start = (new Date(Date.UTC(rok, mm - 1, 1)).getUTCDay() + 6) % 7, dzis = dzisISO();
+  let h = ['Pn', 'Wt', 'Śr', 'Cz', 'Pt', 'So', 'Nd'].map(t => `<div class="tn">${t}</div>`).join('') + '<div></div>'.repeat(start);
+  for (let d = 1; d <= ile; d++) {
+    const iso = `${dyzM}-${String(d).padStart(2, '0')}`, osoby = r.dni[iso] || [], moj = osoby.some(o => o.email === r.ja);
+    const wkd = [5, 6].includes((start + d - 1) % 7), blok = !r.edycja || iso < dzis;
+    h += `<button type="button" data-dyz="${iso}" class="${moj ? 'moj' : ''}${wkd ? ' wkd' : ''}${iso === dzis ? ' dzis' : ''}" ${blok ? 'disabled' : ''}><b>${d}</b>${osoby.slice(0, 2).map(o => `<i>${esc(o.imie.split(' ')[0])}</i>`).join('')}${osoby.length > 2 ? `<i>+${osoby.length - 2}</i>` : ''}</button>`;
+  }
+  $('#kalDyzury').innerHTML = h;
+  document.querySelectorAll('[data-dyz]').forEach(b => b.onclick = async () => {
+    b.disabled = true; $('#dyzStatus').innerHTML = '<span style="color:#7a7385">Zapisuję...</span>';
+    try {
+      const w = await api('dyzur_przelacz', { dzien: b.dataset.dyz });
+      $('#dyzStatus').innerHTML = `<span style="color:#3c9a5f">✓ ${w.jest ? 'Dyżur zaznaczony' : 'Dyżur usunięty'}: ${esc(nazwaDnia(b.dataset.dyz))}</span>`;
+      await ladujDyzury(); if (b.dataset.dyz === dzienZad) ladujZadania();
+    } catch (e) { $('#dyzStatus').innerHTML = `<span style="color:#b0544a">${esc(e.message)}</span>`; b.disabled = false; }
+  });
+}
+$('#dyzWstecz').onclick = () => ladujDyzury(mPlus(dyzM, -1));
+$('#dyzDalej').onclick = () => ladujDyzury(mPlus(dyzM, 1));
 async function dodajZadanie() {
   const t = $('#noweZadanie').value.trim(); if (!t) return;
   $('#noweZadanie').value = '';
@@ -1019,7 +1087,7 @@ async function start() {
   pokaz('#ekranGlowny');
   try {
     const r = await api('ja');
-    profil = r.profil; brief = r.brief; pokazProfil(); $('#kartaZespol').classList.toggle('ukryty', !profil.menadzerka); $('#kartaPytania').classList.toggle('ukryty', !!profil.menadzerka); $('#kartaPytaniaZ').classList.toggle('ukryty', !profil.menadzerka); ladujPytaniaZ(); ladujZespol(); rysujBrief(); ladujZadania(dzisISO()); ladujWiadomosci(); zapytajOZakladke(); wyzerujLicznik(); odnowPush();
+    profil = r.profil; brief = r.brief; pokazProfil(); $('#kartaZespol').classList.toggle('ukryty', !profil.menadzerka); ladujDyzury(); $('#kartaPytania').classList.toggle('ukryty', !!profil.menadzerka); $('#kartaPytaniaZ').classList.toggle('ukryty', !profil.menadzerka); ladujPytaniaZ(); ladujZespol(); rysujBrief(); ladujZadania(dzisISO()); ladujWiadomosci(); zapytajOZakladke(); wyzerujLicznik(); odnowPush();
     if (r.oczekujace && ['mail', 'kalendarz'].includes(r.oczekujace.typ) && Date.now() - (r.oczekujace.czas || 0) < 15 * 60000) {
       rysujKarte(r.oczekujace.typ === 'mail' ? { typ: 'szkic', do: r.oczekujace.od, temat: r.oczekujace.szkic.temat, tresc: r.oczekujace.szkic.tresc } : { typ: 'kalendarz', ...r.oczekujace.dane, kiedy: r.oczekujace.dane.start.replace('T', ' ') });
       $('#odp').textContent = 'Czeka na Twoje potwierdzenie.';
@@ -1078,7 +1146,7 @@ function wyzerujLicznik() {
   try { if (navigator.clearAppBadge) navigator.clearAppBadge(); } catch (e) {}
   if (sesja) api('odczytane').catch(() => {});
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden && sesja && profil) { ladujWiadomosci(); ladujZadania(); ladujPytaniaZ(); wyzerujLicznik(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && sesja && profil) { ladujWiadomosci(); ladujZadania(); ladujPytaniaZ(); ladujDyzury(); wyzerujLicznik(); } });
 async function ladujBaze() {
   if (!profil || !profil.adminka) return;
   $('#kartaBazy').classList.remove('ukryty');
