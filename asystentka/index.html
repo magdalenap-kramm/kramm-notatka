@@ -139,10 +139,16 @@
     </div>
     <div class="karta ukryty" id="kartaPytania">
       <h3 style="margin-top:0">Pytania do Żanny<small>odpowie w wolnej chwili</small></h3>
-      <textarea id="trescPytania" rows="2" placeholder="Twoje pytanie do Żanny"></textarea>
-      <button class="glowny" id="btnPytanie" style="margin-top:8px">Zadaj pytanie</button>
-      <div id="statusPytania" style="text-align:center;font-size:15px;margin-top:8px;min-height:20px"></div>
-      <div id="mojePytania" style="max-height:45vh;overflow-y:auto;overscroll-behavior:contain"></div>
+      <div style="display:flex;gap:6px;margin-bottom:10px"><button type="button" class="zakl akt" data-mp="zadaj">Zadaj pytanie</button><button type="button" class="zakl" data-mp="historia">Historia <span id="ileMoichPytan"></span></button></div>
+      <div id="mpZadaj">
+        <textarea id="trescPytania" rows="2" placeholder="Twoje pytanie do Żanny"></textarea>
+        <button class="glowny" id="btnPytanie" style="margin-top:8px">Zadaj pytanie</button>
+        <div id="statusPytania" style="text-align:center;font-size:15px;margin-top:8px;min-height:20px"></div>
+      </div>
+      <div id="mpHistoria" class="ukryty">
+        <input type="text" id="szukajPytan" placeholder="Szukaj w moich pytaniach" style="margin-bottom:8px">
+        <div id="mojePytania" style="max-height:55vh;overflow-y:auto;overscroll-behavior:contain"><div class="pusto">Ładuję...</div></div>
+      </div>
     </div>
     <div class="karta ukryty" id="kartaPytaniaZ">
       <h3 style="margin-top:0">Pytania od dziewczyn<small id="ilePytanZ"></small></h3>
@@ -236,7 +242,7 @@
     </div>
     <div class="karta">
       <h3>Na telefonie</h3>
-      <p class="info" style="text-align:center">Wersja 26.11 (e)</p>
+      <p class="info" style="text-align:center">Wersja 2.12</p>
       <button class="glowny jasny" id="btnTour" style="margin-bottom:8px">Pokaż wprowadzenie do aplikacji</button>
       <button class="glowny" id="btnIkona">Dodaj ikonę Asystentki KRAMM na pulpit</button>
       <p class="info" id="ikonaInfo"></p>
@@ -563,11 +569,7 @@ async function ladujWiadomosci() {
     const zwykle = nowe.filter(w => !w.pytanie), pytaniaDoMnie = profil && profil.menadzerka ? [] : nowe.filter(w => w.pytanie);
     $('#wiadomosci').innerHTML = (pytaniaDoMnie.length ? `<div class="karta"><h3>Pytania do Ciebie<small>${pytaniaDoMnie.length}</small></h3>${pytaniaDoMnie.map(kartaW).join('')}</div>` : '')
       + (zwykle.length ? `<div class="karta"><h3>Od dziewczyn<small>${zwykle.length}</small></h3>${zwykle.map(kartaW).join('')}</div>` : '');
-    // sekcja „Pytania do Żanny” (dla dziewczyn): moje pytania i odpowiedzi
-    if (profil && !profil.menadzerka) {
-      const moje = (r.wyslane || []).filter(w => w.pytanie && w.do === ZANNA).slice(0, 15);
-      $('#mojePytania').innerHTML = moje.length ? moje.map(w => `<div class="wiad"><div style="color:#6f6878;font-size:14px">${esc(new Date(w.czas).toLocaleString('pl-PL', { weekday: 'short', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }))}</div><div>${esc(w.tekst)}</div>${w.odpowiedzTekst ? `<div style="margin-top:6px;color:#7a4fb0"><b>Żanna:</b> ${esc(w.odpowiedzTekst)}</div>` : '<div style="margin-top:6px;color:#c98a9b">czeka na odpowiedź</div>'}</div>`).join('') : '<div class="pusto">Nie zadałaś jeszcze pytania.</div>';
-    }
+    if (profil && !profil.menadzerka) ladujMojePytania();
     const STAN = { nowa: ['#f2b8c6', 'nieprzeczytana'], przeczytana: ['#2e3192', 'przeczytana'], ok: ['#3c9a5f', 'OK'], nie: ['#b0544a', 'Nie'], wykonane: ['#1f7a45', 'wykonane ✓'], odpowiedziala: ['#7a4fb0', 'odpowiedziała'] };
     const wszystko = [...(r.wyslane || []).map(w => ({ ...w, kier: 'do', osoba: w.do, imie: w.doImie })), ...(r.wiadomosci || []).map(w => ({ ...w, kier: 'od', osoba: w.od, imie: w.odImie }))].sort((a, b) => b.czas - a.czas).slice(0, 100);
     $('#ileHist').textContent = wszystko.length ? `(${wszystko.length})` : '';
@@ -660,6 +662,25 @@ document.querySelectorAll('[data-zesp]').forEach(b => b.onclick = () => { zespWi
 $('#zespWstecz').onclick = () => ladujZespol(plusDni(zespDzienD || dzisISO(), -1));
 $('#zespDalej').onclick = () => ladujZespol(plusDni(zespDzienD || dzisISO(), 1));
 const ZANNA = 'zanna@kramm.pl';
+// ---------- historia moich pytań ----------
+let mojePytaniaLista = [];
+function rysujMojePytania() {
+  const f = ($('#szukajPytan').value || '').trim().toLowerCase();
+  const lista = f ? mojePytaniaLista.filter(p => (p.pytanie + ' ' + p.odpowiedz).toLowerCase().includes(f)) : mojePytaniaLista;
+  const kiedy = t => new Date(t).toLocaleString('pl-PL', { weekday: 'short', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
+  $('#mojePytania').innerHTML = lista.length ? lista.map(p => `<div class="wiad"><div style="color:#6f6878;font-size:14px">${esc(kiedy(p.czas))}</div><div>${esc(p.pytanie)}</div>${p.czeka ? '<div style="margin-top:6px;color:#c98a9b">czeka na odpowiedź Żanny</div>' : `<div style="margin-top:6px;color:#7a4fb0"><b>${esc(p.kto)}:</b> ${esc(p.odpowiedz)}</div>`}</div>`).join('')
+    : `<div class="pusto">${f ? 'Nic nie znalazłam.' : 'Nie zadałaś jeszcze pytania.'}</div>`;
+}
+async function ladujMojePytania() {
+  try { const r = await api('moje_pytania'); mojePytaniaLista = r.pytania || []; $('#ileMoichPytan').textContent = mojePytaniaLista.length ? `(${mojePytaniaLista.length})` : ''; rysujMojePytania(); } catch (e) {}
+}
+document.querySelectorAll('[data-mp]').forEach(b => b.onclick = () => {
+  const h = b.dataset.mp === 'historia';
+  document.querySelectorAll('[data-mp]').forEach(x => x.classList.toggle('akt', x === b));
+  $('#mpZadaj').classList.toggle('ukryty', h); $('#mpHistoria').classList.toggle('ukryty', !h);
+  if (h) ladujMojePytania();
+});
+$('#szukajPytan').oninput = rysujMojePytania;
 async function wyslijPytanie(tekst) {
   const st = (t, k) => { $('#statusPytania').innerHTML = `<span style="color:${k}">${t}</span>`; };
   await api('wiadomosc_wyslij', { do: ZANNA, tekst, pytanie: true });
@@ -677,7 +698,7 @@ $('#btnPytanie').onclick = async () => {
       $('#statusPytania').innerHTML = `<div class="wiad" style="text-align:left;border-left:3px solid #7a4fb0">${p.zrodlo === 'baza' ? '<div style="font-size:14px;color:#7a4fb0;font-weight:600">Odpowiedź z Bazy wiedzy KRAMM</div>' : `<div style="font-size:14px;color:#7a4fb0;font-weight:600">Żanna odpowiadała już na podobne pytanie (${esc(new Date(p.kiedy).toLocaleDateString('pl-PL'))})</div>
         <div style="font-size:14px;color:#6f6878;margin-top:4px">„${esc(p.pytanie)}”</div>`}<div style="margin-top:6px">${esc(p.odpowiedz)}</div>
         <div style="display:flex;gap:8px;margin-top:10px"><button class="glowny" id="btnPWystarczy" style="flex:1;padding:10px">To mi wystarczy</button><button class="jasny" id="btnPDoZanny" style="flex:1;padding:10px;border-radius:999px;border:0">Wyślij do Żanny</button></div></div>`;
-      $('#btnPWystarczy').onclick = () => { if (p.id) api('pytanie_rozwiazane', { id: p.id }).catch(() => {}); $('#trescPytania').value = ''; $('#statusPytania').innerHTML = '<span style="color:#3c9a5f">✓ Super, pytanie nie poszło do Żanny.</span>'; setTimeout(() => { $('#statusPytania').innerHTML = ''; }, 5000); };
+      $('#btnPWystarczy').onclick = () => { api('pytanie_rozwiazane', { id: p.id || '', pytanie: tekst, odpowiedz: p.odpowiedz, zrodlo: p.zrodlo }).then(ladujMojePytania).catch(() => {}); $('#trescPytania').value = ''; $('#statusPytania').innerHTML = '<span style="color:#3c9a5f">✓ Super, pytanie nie poszło do Żanny.</span>'; setTimeout(() => { $('#statusPytania').innerHTML = ''; }, 5000); };
       $('#btnPDoZanny').onclick = async () => { try { await wyslijPytanie(tekst); } catch (e) { $('#statusPytania').innerHTML = `<span style="color:#b0544a">Nie wysłano: ${esc(e.message)}</span>`; } };
     } else await wyslijPytanie(tekst);
   } catch (e) { $('#statusPytania').innerHTML = `<span style="color:#b0544a">Nie wysłano: ${esc(e.message)}</span>`; }

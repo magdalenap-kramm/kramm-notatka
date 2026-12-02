@@ -287,9 +287,21 @@ exports.api = onRequest({ region: REGION, secrets: SEKRETY, cors: [/^https:\/\/m
         const podpowiedz = await pytania.szukaj(db, { klucz: ANTHROPIC_API_KEY.value().trim(), tekst }).catch(e => { logger.warn('szukaj pytań', e.message); return null; });
         return res.json({ podpowiedz });
       }
-      case 'pytanie_rozwiazane': {   // agentce wystarczyła odpowiedź z bazy
-        await db.collection('pytania_baza').doc(String(body.id || '-')).update({ pomoglo: admin.firestore.FieldValue.increment(1) }).catch(() => {});
+      case 'pytanie_rozwiazane': {   // agentce wystarczyła odpowiedź Asystentki - zapis do jej historii
+        if (body.id) await db.collection('pytania_baza').doc(String(body.id)).update({ pomoglo: admin.firestore.FieldValue.increment(1) }).catch(() => {});
+        const pyt = String(body.pytanie || '').trim().slice(0, 1000), odp = String(body.odpowiedz || '').trim().slice(0, 2000);
+        if (pyt && odp) await ref.collection('pytania_asystentka').add({ pytanie: pyt, odpowiedz: odp, zrodlo: body.zrodlo === 'baza' ? 'baza' : 'zanna', czas: Date.now() });
         return res.json({ ok: true });
+      }
+      case 'moje_pytania': {   // historia pytań agentki: do Żanny i rozwiązane przez Asystentkę
+        const [doZ, asys] = await Promise.all([
+          ref.collection('wyslane').where('pytanie', '==', true).get(),
+          ref.collection('pytania_asystentka').orderBy('czas', 'desc').limit(200).get()]);
+        const lista = [
+          ...doZ.docs.map(x => x.data()).map(w => ({ pytanie: w.tekst, czas: w.czas, odpowiedz: w.odpowiedzTekst || '', kto: w.doImie || 'Żanna', czeka: !w.odpowiedzTekst })),
+          ...asys.docs.map(x => x.data()).map(w => ({ pytanie: w.pytanie, czas: w.czas, odpowiedz: w.odpowiedz, kto: w.zrodlo === 'baza' ? 'Asystentka (Baza wiedzy)' : 'Asystentka (wcześniejsza odpowiedź Żanny)', czeka: false }))
+        ].sort((a, b) => b.czas - a.czas).slice(0, 300);
+        return res.json({ pytania: lista });
       }
       case 'pytania_lista': {
         if (!czyMenadzerka(email)) return res.status(403).json({ blad: 'Brak uprawnień' });
