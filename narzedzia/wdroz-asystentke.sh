@@ -49,7 +49,7 @@ echo "== Instaluję i testuję funkcje"
 (cd funkcje && npm install --no-audit --no-fund && node test.js)
 
 echo "== Wdrażam"
-$FB deploy --only functions,firestore:rules --project "$PROJEKT" --force
+$FB deploy --only functions:asystentka,firestore:rules --project "$PROJEKT" --force
 
 echo
 echo "Gotowe. Adres aplikacji: https://magdalenap-kramm.github.io/kramm-notatka/asystentka/"
