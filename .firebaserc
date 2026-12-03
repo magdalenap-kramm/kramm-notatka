@@ -1,17 +1,1 @@
-{
-  "projects": {
-    "default": "calm-metric-514918-h8"
-  },
-  "targets": {
-    "calm-metric-514918-h8": {
-      "hosting": {
-        "asystentka": [
-          "asystentka-kramm"
-        ],
-        "gosc": [
-          "kramm-gosc"
-        ]
-      }
-    }
-  }
-}
+{ "projects": { "default": "calm-metric-514918-h8" } }

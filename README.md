@@ -9,6 +9,3 @@ Po rozmowie telefonicznej pyta głosem o numer, osobę, sprawę oraz alert lub z
 
 ## Asystentka KRAMM
 Poranny brief, maile i kalendarz głosem: https://magdalenap-kramm.github.io/kramm-notatka/asystentka/ - opis i uruchomienie w [asystentka/README.md](asystentka/README.md).
-
-## Aplikacja gościa KRAMM Apartments
-Weryfikacja gościa z Hotres, kody dostępu i czat z Sylwią: https://kramm-gosc.web.app - opis i uruchomienie w [gosc/README.md](gosc/README.md).
