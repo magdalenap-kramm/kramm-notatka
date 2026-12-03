@@ -268,5 +268,5 @@ app.use((err, req, res, next) => {
   res.status(500).json({ error: err.code === "HOTRES_LIMIT" ? "System rezerwacji jest chwilowo przeciążony. Spróbuj za kilka minut." : "Coś poszło nie tak. Spróbuj ponownie." });
 });
 
-exports.gosc = onRequest({ region: REGION, secrets: SEKRETY, memory: "256MiB", timeoutSeconds: 60, maxInstances: 5 }, app);
+exports.gosc = onRequest({ region: REGION, invoker: "public", secrets: SEKRETY, memory: "256MiB", timeoutSeconds: 60, maxInstances: 5 }, app);
 if (process.env.GOSC_TEST) exports._app = app; // tylko do testów lokalnych
