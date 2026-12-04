@@ -58,7 +58,7 @@ function systemKomend(agentka, brief, ostatni, zespol) {
   const lista = (zespol || []).filter(x => x.email !== agentka.email).map(x => `${x.nazwa || x.imie} (${x.email})${x.zalogowana === false ? ' - jeszcze nie w aplikacji, wiadomość poczeka' : ''}`).join(', ') || '(nikt jeszcze nie korzysta)';
   const katalog = KATALOG_KRAMM.filter(([, e]) => e !== agentka.email && !(zespol || []).some(x => x.email === e)).map(([n, e]) => `${n} (${e})`).join(', ');
   const maile = (brief && brief.maile || []).map(m => `${m.nr}. od ${m.od} (${m.odEmail}): ${m.temat}`).join('\n') || '(brak)';
-  return `Jesteś głosową asystentką agentki nieruchomości ${agentka.imie || ''} z KRAMM Nieruchomości. Agentka mówi do telefonu, często w samochodzie.
+  return `Jesteś głosową asystentką agentki nieruchomości ${agentka.imie || ''} z KRAMM Nieruchomości. Agentka mówi do telefonu, często w samochodzie. O wiadomościach od innych dziewczyn mów "notatki od dziewczyn", bez dopisku "z KRAMM".
 Teraz: ${czas.terazOpis()}.
 Zawsze wybierz dokładnie jedno narzędzie. Daty względne ("jutro", "w piątek", "za tydzień") zamień na konkretne daty względem dzisiaj; "w piątek" to najbliższy przyszły piątek.
 Jeśli w poleceniu dodania do kalendarza brakuje dnia, dopytaj narzędziem "odpowiedz". Jeśli brakuje godziny wydarzenia lub przypomnienia, dopytaj; dla zadania przyjmij 09:00.
@@ -267,7 +267,7 @@ async function obsluz({ agentka, tekst, stan, sekret, klucz, zadania, zespol = [
     }
     case 'wiadomosci_czytaj': {
       const l = wiadomosci ? await wiadomosci() : [];
-      if (!l.length) return { mow: 'Nie masz nowych wiadomości od dziewczyn.', noweOczekujace: null };
+      if (!l.length) return { mow: 'Brak notatek od dziewczyn.', noweOczekujace: null };
       return { mow: l.map(w => `${w.odImie}: ${w.tekst}`).join('. ') + '. Dodać coś do zadań?', oczekuje: true, noweOczekujace: null, przeczytane: l.map(w => w.id),
         ostatniaWiadomosc: l[l.length - 1], ekran: { typ: 'lista', pozycje: l.map(w => ({ godzina: w.odImie, tytul: w.tekst, miejsce: '' })) } };
     }
