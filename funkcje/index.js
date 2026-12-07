@@ -316,7 +316,10 @@ exports.api = onRequest({ region: REGION, secrets: SEKRETY, cors: [/^https:\/\/m
         const m = dyzury.miesiacZ(dzien), teraz = dyzury.miesiacZ(czas.dzien());
         if (m < teraz || m > dyzury.kolejnyMiesiac(teraz) || dzien < czas.dzien()) return res.status(400).json({ blad: 'Dyżury zaznaczasz na bieżący i kolejny miesiąc, od dziś' });
         const api = g.klient(await g.tokenDostepu(a, GOOGLE_CLIENT_SECRET.value().trim()));
-        const jest = await dyzury.przelacz(db, { dzien, email, imie: a.nazwa || a.imie || email, api });
+        // imię i nazwisko: dłuższa z nazw - z konta Google albo z katalogu KRAMM
+        const pelne = [(komendy.KATALOG_KRAMM.find(([, e]) => e === email) || [])[0], a.nazwa, a.imie].filter(Boolean).sort((x, y) => y.split(' ').length - x.split(' ').length)[0] || email;
+        const jest = await dyzury.przelacz(db, { dzien, email, imie: pelne, api });
+        await dyzury.poprawTytuly(db, { email, imie: pelne, api }).catch(() => {});
         return res.json({ ok: true, jest });
       }
       case 'moje_pytania': {   // historia pytań agentki: do Żanny i rozwiązane przez Asystentkę

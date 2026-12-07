@@ -47,9 +47,9 @@ async function przelacz(db, { dzien, email, imie, api }) {
     if (wynik) {
       const nast = czas.dodajDni(dzien, 1);
       const e = await api('https://www.googleapis.com/calendar/v3/calendars/primary/events', { method: 'POST', body: JSON.stringify({
-        summary: 'Dyżur KRAMM', description: 'Dodane w Asystentce KRAMM', start: { date: dzien }, end: { date: nast },
+        summary: `Dyżur - ${imie}`, description: 'Dyżur w biurze KRAMM. Dodane w Asystentce KRAMM.', visibility: 'public', start: { date: dzien }, end: { date: nast },
         transparency: 'transparent', reminders: { useDefault: false, overrides: [{ method: 'popup', minutes: 15 * 60 }] } }) });
-      if (e && e.id) await wRef.set({ id: e.id });
+      if (e && e.id) await wRef.set({ id: e.id, wersja: 2 });
     } else {
       const w = (await wRef.get()).data();
       if (w && w.id) await api(`https://www.googleapis.com/calendar/v3/calendars/primary/events/${w.id}`, { method: 'DELETE' }).catch(() => {});
@@ -59,4 +59,14 @@ async function przelacz(db, { dzien, email, imie, api }) {
   return wynik;
 }
 
-module.exports = { miesiac, dnia, przelacz, kolejnyMiesiac, nazwaMiesiaca, ostatniDzienRoboczy, czyOstatniRoboczy, miesiacZ, MIESIACE_B };
+// stare wydarzenia „Dyżur KRAMM” dostają tytuł z imieniem i nazwiskiem (widoczny w udostępnionych kalendarzach)
+async function poprawTytuly(db, { email, imie, api }) {
+  const q = await db.collection('agentki').doc(email).collection('dyzury_kalendarz').get();
+  for (const x of q.docs) {
+    const w = x.data(); if (!w.id || w.wersja === 2) continue;
+    await api(`https://www.googleapis.com/calendar/v3/calendars/primary/events/${w.id}`, { method: 'PATCH', body: JSON.stringify({ summary: `Dyżur - ${imie}`, description: 'Dyżur w biurze KRAMM. Dodane w Asystentce KRAMM.', visibility: 'public' }) }).catch(() => {});
+    await x.ref.set({ wersja: 2 }, { merge: true });
+  }
+}
+
+module.exports = { poprawTytuly, miesiac, dnia, przelacz, kolejnyMiesiac, nazwaMiesiaca, ostatniDzienRoboczy, czyOstatniRoboczy, miesiacZ, MIESIACE_B };
