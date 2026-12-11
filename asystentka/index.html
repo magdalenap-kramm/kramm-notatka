@@ -267,7 +267,7 @@
     </div>
     <div class="karta">
       <h3>Na telefonie</h3>
-      <p class="info" style="text-align:center">Wersja 2.12 (c)</p>
+      <p class="info" style="text-align:center">Wersja 10.12</p>
       <button class="glowny jasny" id="btnTour" style="margin-bottom:8px">Pokaż wprowadzenie do aplikacji</button>
       <button class="glowny" id="btnIkona">Dodaj ikonę Asystentki KRAMM na pulpit</button>
       <p class="info" id="ikonaInfo"></p>
@@ -931,7 +931,44 @@ function stan(s) { const w = $('#micWrap'); w.className = 'mic-wrap' + (s ? ' ' 
 // ---------- głos: słuchanie (jak w Notatce KRAMM) ----------
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let rozp = null;
+const IPHONE = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+let strumien = null;
+// iPhone: nagrywamy dźwięk sami (rozpoznawanie mowy Safari nie działa w aplikacji z ikonki) i zamieniamy na tekst na serwerze
+async function nagrajITranskrybuj() {
+  try {
+    if (!strumien || !strumien.active) strumien = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+  } catch (e) { return { wynik: '', blad: 'mikrofon' }; }
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  const ctx = new Ctx(); await ctx.resume().catch(() => {});
+  const zrodlo = ctx.createMediaStreamSource(strumien), proc = ctx.createScriptProcessor(4096, 1, 1);
+  const kawalki = []; let mowa = false, cisza = 0; const pocz = Date.now(), sr = ctx.sampleRate;
+  let stop;
+  const koniec = new Promise(r => { stop = r; });
+  proc.onaudioprocess = e => {
+    const d = e.inputBuffer.getChannelData(0); kawalki.push(new Float32Array(d));
+    let s = 0; for (let i = 0; i < d.length; i++) s += d[i] * d[i]; const g = Math.sqrt(s / d.length);
+    if (g > 0.02) { mowa = true; cisza = 0; } else if (mowa) cisza += d.length / sr;
+    $('#slyszy').textContent = mowa ? 'Słucham... (mów, skończę po chwili ciszy)' : 'Słucham...';
+    if ((mowa && cisza > 1.4) || Date.now() - pocz > 12000 || (!mowa && Date.now() - pocz > 7000)) stop();
+  };
+  zrodlo.connect(proc); proc.connect(ctx.destination);
+  rozp = { abort: () => stop(), stop: () => stop() };
+  await koniec;
+  rozp = null;
+  try { proc.disconnect(); zrodlo.disconnect(); } catch (e) {}
+  ctx.close().catch(() => {});
+  if (!mowa) return { wynik: '', blad: '' };
+  // 16 kHz, 16-bit WAV
+  const dl = kawalki.reduce((a, k) => a + k.length, 0), wsz = new Float32Array(dl); let o = 0; for (const k of kawalki) { wsz.set(k, o); o += k.length; }
+  const krok = sr / 16000, n = Math.floor(dl / krok), pcm = new Int16Array(n);
+  for (let i = 0; i < n; i++) { const v = Math.max(-1, Math.min(1, wsz[Math.floor(i * krok)])); pcm[i] = v < 0 ? v * 0x8000 : v * 0x7fff; }
+  let bin = ''; const b = new Uint8Array(pcm.buffer); for (let i = 0; i < b.length; i += 0x8000) bin += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000));
+  $('#slyszy').textContent = 'Rozpoznaję...';
+  try { const r = await api('transkrypcja', { audio: btoa(bin) }); return { wynik: r.tekst || '', blad: '' }; }
+  catch (e) { return { wynik: '', blad: 'serwer' }; }
+}
 function sluchaj() {
+  if (IPHONE && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) return nagrajITranskrybuj();
   return new Promise(res => {
     if (!SR) return res({ wynik: '', blad: 'brak' });
     const r = new SR(); rozp = r; r.lang = 'pl-PL'; r.interimResults = true; r.maxAlternatives = 1;
@@ -945,7 +982,7 @@ function sluchaj() {
     try { r.start(); } catch (e) { blad = 'start'; zakoncz(); }
   });
 }
-const BLEDY = { 'not-allowed': 'Dotknij mikrofonu i mów.', 'service-not-allowed': 'Włącz Dyktowanie: Ustawienia -> Ogólne -> Klawiatura.', network: 'Brak internetu.', brak: 'Ten telefon nie rozpoznaje mowy w przeglądarce. Otwórz w Safari lub Chrome.' };
+const BLEDY = { mikrofon: 'Brak dostępu do mikrofonu. iPhone: Ustawienia -> Aplikacje -> Safari -> Mikrofon -> Pozwalaj, potem zamknij i otwórz Asystentkę.', serwer: 'Nie udało się rozpoznać mowy. Spróbuj jeszcze raz.', 'not-allowed': 'Dotknij mikrofonu i mów.', 'service-not-allowed': 'Włącz Dyktowanie: Ustawienia -> Ogólne -> Klawiatura.', network: 'Brak internetu.', brak: 'Ten telefon nie rozpoznaje mowy w przeglądarce. Otwórz w Safari lub Chrome.' };
 
 // ---------- rozmowa ----------
 let trwa = false;

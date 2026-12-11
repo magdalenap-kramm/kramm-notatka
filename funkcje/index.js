@@ -303,6 +303,19 @@ exports.api = onRequest({ region: REGION, secrets: SEKRETY, cors: [/^https:\/\/m
         if (pyt && odp) await ref.collection('pytania_asystentka').add({ pytanie: pyt, odpowiedz: odp, zrodlo: body.zrodlo === 'baza' ? 'baza' : 'zanna', czas: Date.now() });
         return res.json({ ok: true });
       }
+      case 'transkrypcja': {
+        // iPhone: nagranie WAV 16 kHz z telefonu -> tekst (Google Speech-to-Text)
+        const audio = String(body.audio || '');
+        if (!audio || audio.length > 4e6) return res.status(400).json({ blad: 'Brak nagrania' });
+        const tok = await fetch('http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token', { headers: { 'Metadata-Flavor': 'Google' } }).then(r => r.json());
+        const r = await fetch('https://speech.googleapis.com/v1/speech:recognize', { method: 'POST',
+          headers: { Authorization: `Bearer ${tok.access_token}`, 'Content-Type': 'application/json', 'x-goog-user-project': process.env.GCLOUD_PROJECT || 'calm-metric-514918-h8' },
+          body: JSON.stringify({ config: { encoding: 'LINEAR16', sampleRateHertz: 16000, languageCode: 'pl-PL', enableAutomaticPunctuation: true, model: 'latest_short' }, audio: { content: audio } }) });
+        const d = await r.json();
+        if (!r.ok) { logger.warn('transkrypcja', JSON.stringify(d).slice(0, 400)); return res.status(502).json({ blad: 'Rozpoznawanie mowy niedostępne' }); }
+        const tekst = (d.results || []).map(x => (x.alternatives && x.alternatives[0] && x.alternatives[0].transcript) || '').join(' ').trim();
+        return res.json({ tekst });
+      }
       case 'dyzury_miesiac': {
         const m = /^\d{4}-\d{2}$/.test(body.miesiac || '') ? body.miesiac : dyzury.miesiacZ(czas.dzien());
         const dni = await dyzury.miesiac(db, m);
