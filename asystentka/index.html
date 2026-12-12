@@ -57,6 +57,22 @@
   .klik { cursor:pointer; }
   .nr { display:inline-grid; place-items:center; width:22px; height:22px; border-radius:50%; background:var(--roz-j); color:var(--granat); font-size:12px; font-weight:500; margin-right:6px; }
   .pusto { color:var(--szary); font-size:14px; }
+  .dolny-pasek { position:fixed; left:0; right:0; bottom:0; z-index:40; display:flex; background:rgba(255,255,255,.96); border-top:1px solid #ece4e0; padding:6px 10px calc(6px + env(safe-area-inset-bottom)); gap:8px; }
+  .dolny-pasek button { flex:1; border:0; background:none; font-family:inherit; font-size:13px; color:var(--szary); padding:6px 0; border-radius:12px; display:flex; flex-direction:column; align-items:center; gap:2px; }
+  .dolny-pasek button.akt { color:var(--granat); background:#f1eff9; font-weight:700; }
+  .dolny-pasek button span { font-size:20px; line-height:1; }
+  body.z-paskiem main { padding-bottom:84px; }
+  .kafle { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .kafel { background:#fff; border-radius:14px; padding:10px 12px; border:1px solid #f0e8e4; }
+  .kafel b { display:block; font-size:19px; color:var(--granat); }
+  .kafel small { color:var(--szary); font-size:12px; }
+  .kafel.duzy { grid-column:1/-1; background:var(--granat); border:0; }
+  .kafel.duzy b { color:#fff; font-size:26px; } .kafel.duzy small { color:#d9dbff; }
+  .poz { display:flex; gap:8px; align-items:flex-start; padding:9px 0; border-bottom:1px solid #f2ebe8; }
+  .poz .opis { flex:1; min-width:0; } .poz .kw { font-weight:700; white-space:nowrap; }
+  .poz .st { font-size:12px; border-radius:999px; padding:2px 8px; display:inline-block; margin-top:3px; }
+  .poz button { border:0; border-radius:999px; padding:6px 10px; font-family:inherit; font-size:12px; background:#f1eff9; color:var(--granat); margin-top:4px; }
+  table.rok { width:100%; border-collapse:collapse; font-size:13px; } table.rok td, table.rok th { padding:5px 4px; text-align:right; border-bottom:1px solid #f2ebe8; } table.rok td:first-child, table.rok th:first-child { text-align:left; }
   .dyzur-dzis { margin:-2px 0 10px; padding:8px 12px; border-radius:12px; background:#f6eef0; color:var(--granat); font-size:15px; }
   .kal { display:grid; grid-template-columns:repeat(7,1fr); gap:4px; }
   .kal .tn { text-align:center; font-size:12px; color:var(--szary); padding:2px 0; }
@@ -149,6 +165,12 @@
       <div id="dyzurDnia" class="dyzur-dzis ukryty"></div>
       <div id="listaZadan"><div class="pusto">Ładuję...</div></div>
       <div style="display:flex;gap:8px;margin-top:10px"><input type="text" id="noweZadanie" placeholder="Dopisz zadanie"><button class="jasny" style="flex:none;padding:0 16px;border-radius:14px" id="btnDodajZadanie">Dodaj</button></div>
+    </div>
+    <div class="karta ukryty" id="kartaZysk">
+      <h3 style="margin-top:0">Zysk dla Dominiki<small>15. i ostatniego dnia miesiąca</small></h3>
+      <div style="display:flex;gap:8px"><input type="text" id="zyskDlugi" inputmode="decimal" placeholder="Najem długi, zł" style="flex:1"><input type="text" id="zyskKrotki" inputmode="decimal" placeholder="Najem krótki, zł" style="flex:1"></div>
+      <button class="glowny" id="btnZysk" style="margin-top:8px">Wyślij Dominice</button>
+      <div id="zyskStatus" style="text-align:center;font-size:14px;margin-top:6px;min-height:18px"></div>
     </div>
     <div class="karta" id="kartaDyzury">
       <h3 style="margin-top:0">Dyżury</h3>
@@ -267,7 +289,7 @@
     </div>
     <div class="karta">
       <h3>Na telefonie</h3>
-      <p class="info" style="text-align:center">Wersja 11.12</p>
+      <p class="info" style="text-align:center">Wersja 12.12</p>
       <button class="glowny jasny" id="btnTour" style="margin-bottom:8px">Pokaż wprowadzenie do aplikacji</button>
       <button class="glowny" id="btnIkona">Dodaj ikonę Asystentki KRAMM na pulpit</button>
       <p class="info" id="ikonaInfo"></p>
@@ -340,6 +362,27 @@
     <button class="drugi" id="btnWyloguj" style="color:#b0544a">Wyloguj</button>
     <div id="komunikat"></div>
   </section>
+
+  <!-- finanse (Dominika, Ada) -->
+  <section id="ekranFinanse" class="ukryty">
+    <div class="dni" style="margin-top:6px"><button id="finWstecz" aria-label="Poprzedni miesiąc">‹</button><b id="finMiesiac" style="font-size:20px"></b><button id="finDalej" aria-label="Następny miesiąc">›</button></div>
+    <div class="kafle" id="finKafle"></div>
+    <div class="karta"><h3 style="margin-top:0">Do zapłaty<small id="finIleDoZ"></small></h3><div id="finWydatki"><div class="pusto">Ładuję...</div></div>
+      <p class="info" style="margin:8px 0 0">„Wysłany” = przelew zlecony. Pozycja znika z listy dopiero po „Potwierdź na koncie”, gdy przelew widać na wyciągu.</p></div>
+    <div class="karta"><h3 style="margin-top:0">Wpływy</h3><div id="finWplywy"><div class="pusto">Ładuję...</div></div></div>
+    <div class="karta"><h3 style="margin-top:0">Dodaj pozycję</h3>
+      <div style="display:flex;gap:6px;margin-bottom:8px"><button type="button" class="zakl akt" data-fintyp="wydatek">Płatność</button><button type="button" class="zakl" data-fintyp="wplyw">Wpływ</button></div>
+      <select id="finKat" style="width:100%;margin-bottom:8px"></select>
+      <input type="text" id="finNazwa" placeholder="Nazwa, np. Otodom, wynagrodzenie Ani, faktura 12/2026" style="margin-bottom:8px">
+      <div style="display:flex;gap:8px"><input type="text" id="finKwota" inputmode="decimal" placeholder="Kwota zł" style="flex:1"><input type="date" id="finTermin" style="flex:1"></div>
+      <button class="glowny" id="btnFinDodaj" style="margin-top:8px">Dodaj</button><div id="finStatus" style="text-align:center;font-size:14px;margin-top:6px;min-height:18px"></div></div>
+    <div class="karta"><details><summary style="cursor:pointer"><b>Koszty stałe co miesiąc</b> <small id="finSumaStale" style="color:var(--szary)"></small></summary>
+      <div id="finStale" style="margin-top:8px"></div>
+      <div style="display:flex;gap:6px;margin-top:8px"><input type="text" id="staleNazwa" placeholder="Nazwa" style="flex:2"><input type="text" id="staleKwota" inputmode="decimal" placeholder="zł" style="flex:1"><input type="number" id="staleDzien" min="1" max="28" placeholder="dzień" style="flex:1"></div>
+      <button class="glowny jasny" id="btnStale" style="margin-top:8px">Dodaj koszt stały</button></details></div>
+    <div class="karta"><h3 style="margin-top:0">Rok <span id="finRokNr"></span></h3><div id="finRok" style="overflow-x:auto"><div class="pusto">Ładuję...</div></div></div>
+  </section>
+  <nav class="dolny-pasek ukryty" id="dolnyPasek"><button type="button" class="akt" data-ekran="#ekranGlowny"><span>🎙️</span>Asystentka</button><button type="button" data-ekran="#ekranFinanse"><span>📊</span>Finanse</button></nav>
 </main>
 <footer><div class="podpis"><small>by</small>Magdalena Pyrc</div></footer>
 
@@ -397,7 +440,7 @@ const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '
 let sesja = localStorage.getItem('asyst_sesja');
 let profil = null, brief = null;
 
-function pokaz(id) { ['#ekranStart', '#ekranGlowny', '#ekranUst'].forEach(x => $(x).classList.toggle('ukryty', x !== id)); $('#btnUst').classList.toggle('ukryty', id === '#ekranStart'); window.scrollTo(0, 0); }
+function pokaz(id) { ['#ekranStart', '#ekranGlowny', '#ekranUst', '#ekranFinanse'].forEach(x => $(x).classList.toggle('ukryty', x !== id)); $('#btnUst').classList.toggle('ukryty', id === '#ekranStart'); window.scrollTo(0, 0); }
 
 // ---------- serwer ----------
 async function api(akcja, dane = {}) {
@@ -617,6 +660,82 @@ function rysujDyzury() {
 }
 $('#dyzWstecz').onclick = () => ladujDyzury(mPlus(dyzM, -1));
 $('#dyzDalej').onclick = () => ladujDyzury(mPlus(dyzM, 1));
+
+// ---------- finanse (Dominika, Ada) ----------
+const zl = v => (Math.round((+v || 0) * 100) / 100).toLocaleString('pl-PL', { minimumFractionDigits: 0, maximumFractionDigits: 2 }) + ' zł';
+let finM = null, finTyp = 'wydatek', finKat = null;
+const ST_FIN = { do_zaplaty: ['#fbe3e3', '#b0544a', 'do zapłaty'], wyslany: ['#fff3d6', '#9a6a00', 'wysłany - czeka na potwierdzenie'], potwierdzony: ['#e3f4e8', '#1f7a45', 'potwierdzony na koncie'], oczekiwane: ['#fff3d6', '#9a6a00', 'oczekiwany'], wplynelo: ['#e3f4e8', '#1f7a45', 'wpłynęło'] };
+function przelaczEkran(id) {
+  document.querySelectorAll('#dolnyPasek button').forEach(b => b.classList.toggle('akt', b.dataset.ekran === id));
+  pokaz(id); if (id === '#ekranFinanse') ladujFinanse();
+}
+document.querySelectorAll('#dolnyPasek button').forEach(b => b.onclick = () => przelaczEkran(b.dataset.ekran));
+function ustawPasek() {
+  const jest = !!(profil && profil.finanse);
+  $('#dolnyPasek').classList.toggle('ukryty', !jest); document.body.classList.toggle('z-paskiem', jest);
+  $('#kartaZysk').classList.toggle('ukryty', !(profil && profil.podajeZysk));
+  if (jest && /finanse=1/.test(location.search)) przelaczEkran('#ekranFinanse');
+}
+async function ladujFinanse(m) {
+  if (!profil || !profil.finanse) return;
+  finM = m || finM || dzisISO().slice(0, 7);
+  $('#finMiesiac').textContent = `${MIES[+finM.slice(5) - 1]} ${finM.slice(0, 4)}`;
+  try {
+    const r = await api('fin_miesiac', { miesiac: finM }); if (r.miesiac !== finM) return;
+    finKat = r.kategorie; rysujKategorie();
+    const s = r.podsumowanie;
+    $('#finKafle').innerHTML = `<div class="kafel duzy"><small>Do dyspozycji w miesiącu</small><b>${zl(s.doDyspozycji)}</b><small>wpływy ${zl(s.wplywy + s.wplywyOczekiwane)} - wydatki ${zl(s.wydatki)}</small></div>
+      <div class="kafel"><small>Wpłynęło</small><b>${zl(s.wplywy)}</b><small>oczekiwane ${zl(s.wplywyOczekiwane)}</small></div>
+      <div class="kafel"><small>Do zapłaty</small><b>${zl(s.doZaplaty)}</b><small>zapłacone ${zl(s.zaplacone)}</small></div>
+      <div class="kafel"><small>Zysk biura (najem)</small><b>${zl(s.zysk)}</b><small>od Magdy</small></div>
+      <div class="kafel"><small>Koszty stałe</small><b>${zl(s.stale)}</b><small>pracownicy ${zl(s.pracownicy)}</small></div>
+      <div class="kafel" style="grid-column:1/-1"><small>Na koncie teraz (wpłynęło - zapłacone)</small><b>${zl(s.naKoncieTeraz)}</b></div>`;
+    const dzis = dzisISO();
+    const wyd = r.pozycje.filter(p => p.typ === 'wydatek' && p.status !== 'potwierdzony'), wpl = r.pozycje.filter(p => p.typ === 'wplyw');
+    $('#finIleDoZ').textContent = wyd.length ? String(wyd.length) : '';
+    const wiersz = p => { const st = ST_FIN[p.status] || ST_FIN.do_zaplaty, zal = p.typ === 'wydatek' && p.status === 'do_zaplaty' && p.termin < dzis;
+      const akcje = p.typ === 'wydatek' ? (p.status === 'do_zaplaty' ? `<button data-fst="wyslany" data-fid="${esc(p.id)}">Wysłany</button>` : `<button data-fst="potwierdzony" data-fid="${esc(p.id)}">Potwierdź na koncie</button> <button data-fst="do_zaplaty" data-fid="${esc(p.id)}" style="background:#f6eef0;color:#7a7385">Cofnij</button>`)
+        : (p.status === 'wplynelo' ? `<button data-fst="oczekiwane" data-fid="${esc(p.id)}" style="background:#f6eef0;color:#7a7385">Cofnij</button>` : `<button data-fst="wplynelo" data-fid="${esc(p.id)}">Wpłynęło</button>`);
+      return `<div class="poz"><div class="opis"><div>${esc(p.nazwa)}</div><small style="color:${zal ? '#b0544a' : 'var(--szary)'}">${esc(p.kategoria)} · ${esc(nazwaDnia(p.termin))}${zal ? ' · po terminie' : ''}</small><br><span class="st" style="background:${st[0]};color:${st[1]}">${st[2]}</span><br>${akcje}${p.zrodlo === 'reczne' ? ` <button data-fusun="${esc(p.id)}" style="background:none;color:#b0544a">Usuń</button>` : ''}</div><div class="kw">${zl(p.kwota)}</div></div>`; };
+    $('#finWydatki').innerHTML = wyd.length ? wyd.map(wiersz).join('') : '<div class="pusto">Wszystko zapłacone.</div>';
+    $('#finWplywy').innerHTML = wpl.length ? wpl.map(wiersz).join('') : '<div class="pusto">Brak wpływów w tym miesiącu.</div>';
+    document.querySelectorAll('[data-fst]').forEach(b => b.onclick = async () => { b.disabled = true; try { await api('fin_status', { id: b.dataset.fid, status: b.dataset.fst }); ladujFinanse(); } catch (e) { alertFin(e.message); b.disabled = false; } });
+    document.querySelectorAll('[data-fusun]').forEach(b => b.onclick = async () => { b.disabled = true; try { await api('fin_usun', { id: b.dataset.fusun }); ladujFinanse(); } catch (e) { b.disabled = false; } });
+    ladujStale(); ladujRok();
+  } catch (e) { $('#finWydatki').innerHTML = `<div class="pusto">${esc(e.message)}</div>`; }
+}
+function alertFin(t) { $('#finStatus').innerHTML = `<span style="color:#b0544a">${esc(t)}</span>`; }
+function rysujKategorie() { if (!finKat) return; $('#finKat').innerHTML = finKat[finTyp].map(k => `<option>${esc(k)}</option>`).join(''); }
+document.querySelectorAll('[data-fintyp]').forEach(b => b.onclick = () => { finTyp = b.dataset.fintyp; document.querySelectorAll('[data-fintyp]').forEach(x => x.classList.toggle('akt', x === b)); rysujKategorie(); });
+$('#btnFinDodaj').onclick = async () => {
+  const b = $('#btnFinDodaj'); b.disabled = true;
+  try { await api('fin_dodaj', { typ: finTyp, kategoria: $('#finKat').value, nazwa: $('#finNazwa').value, kwota: $('#finKwota').value, termin: $('#finTermin').value || dzisISO() });
+    $('#finNazwa').value = ''; $('#finKwota').value = ''; $('#finStatus').innerHTML = '<span style="color:#3c9a5f">✓ Dodane</span>'; ladujFinanse(); }
+  catch (e) { alertFin(e.message); } finally { b.disabled = false; }
+};
+async function ladujStale() {
+  try { const r = await api('fin_stale'); const ak = r.stale.filter(x => x.aktywny !== false);
+    $('#finSumaStale').textContent = ak.length ? `· ${zl(ak.reduce((a, x) => a + (+x.kwota || 0), 0))} / mies.` : '';
+    $('#finStale').innerHTML = ak.length ? ak.map(x => `<div class="poz"><div class="opis">${esc(x.nazwa)}<br><small style="color:var(--szary)">co miesiąc, ${esc(x.dzien)}. dnia</small></div><div class="kw">${zl(x.kwota)}</div><button data-susun="${esc(x.id)}" style="background:none;color:#b0544a">Usuń</button></div>`).join('') : '<div class="pusto">Dodaj stałe opłaty - co miesiąc same trafią do listy „Do zapłaty”.</div>';
+    document.querySelectorAll('[data-susun]').forEach(b => b.onclick = async () => { await api('fin_stale_usun', { id: b.dataset.susun }).catch(() => {}); ladujStale(); });
+  } catch (e) {}
+}
+$('#btnStale').onclick = async () => { try { await api('fin_stale_zapisz', { nazwa: $('#staleNazwa').value, kwota: $('#staleKwota').value, dzien: $('#staleDzien').value }); $('#staleNazwa').value = $('#staleKwota').value = $('#staleDzien').value = ''; ladujFinanse(); } catch (e) { alertFin(e.message); } };
+async function ladujRok() {
+  const rok = (finM || dzisISO()).slice(0, 4); $('#finRokNr').textContent = rok;
+  try { const r = await api('fin_rok', { rok });
+    $('#finRok').innerHTML = r.miesiace.length ? `<table class="rok"><tr><th>Miesiąc</th><th>Wpływy</th><th>Wydatki</th><th>Wynik</th></tr>${r.miesiace.map(m => `<tr><td>${MIES[+m.miesiac.slice(5) - 1]}</td><td>${zl(m.wplywy + m.wplywyOczekiwane)}</td><td>${zl(m.wydatki)}</td><td style="color:${m.doDyspozycji < 0 ? '#b0544a' : '#1f7a45'};font-weight:700">${zl(m.doDyspozycji)}</td></tr>`).join('')}<tr><th>Razem</th><th>${zl(r.razem.wplywy + r.razem.wplywyOczekiwane)}</th><th>${zl(r.razem.wydatki)}</th><th>${zl(r.razem.doDyspozycji)}</th></tr></table>` : '<div class="pusto">Brak danych w tym roku.</div>';
+  } catch (e) {}
+}
+$('#finWstecz').onclick = () => ladujFinanse(mPlus(finM, -1));
+$('#finDalej').onclick = () => ladujFinanse(mPlus(finM, 1));
+// Magda: zysk dla Dominiki
+$('#btnZysk').onclick = async () => {
+  const b = $('#btnZysk'); b.disabled = true;
+  try { const r = await api('zysk_podaj', { dlugi: $('#zyskDlugi').value, krotki: $('#zyskKrotki').value });
+    $('#zyskDlugi').value = $('#zyskKrotki').value = ''; $('#zyskStatus').innerHTML = `<span style="color:#3c9a5f">✓ Wysłane Dominice: ${esc(r.dodane.join(', '))}</span>`; ladujZadania(); }
+  catch (e) { $('#zyskStatus').innerHTML = `<span style="color:#b0544a">${esc(e.message)}</span>`; } finally { b.disabled = false; }
+};
 async function dodajZadanie() {
   const t = $('#noweZadanie').value.trim(); if (!t) return;
   $('#noweZadanie').value = '';
@@ -1141,7 +1260,7 @@ async function start() {
   pokaz('#ekranGlowny');
   try {
     const r = await api('ja');
-    profil = r.profil; brief = r.brief; pokazProfil(); $('#kartaZespol').classList.toggle('ukryty', !profil.menadzerka); ladujDyzury(); $('#kartaPytania').classList.toggle('ukryty', !!profil.menadzerka); $('#kartaPytaniaZ').classList.toggle('ukryty', !profil.menadzerka); ladujPytaniaZ(); ladujZespol(); rysujBrief(); ladujZadania(dzisISO()); ladujWiadomosci(); zapytajOZakladke(); wyzerujLicznik(); odnowPush();
+    profil = r.profil; brief = r.brief; pokazProfil(); $('#kartaZespol').classList.toggle('ukryty', !profil.menadzerka); ladujDyzury(); ustawPasek(); $('#kartaPytania').classList.toggle('ukryty', !!profil.menadzerka); $('#kartaPytaniaZ').classList.toggle('ukryty', !profil.menadzerka); ladujPytaniaZ(); ladujZespol(); rysujBrief(); ladujZadania(dzisISO()); ladujWiadomosci(); zapytajOZakladke(); wyzerujLicznik(); odnowPush();
     if (r.oczekujace && ['mail', 'kalendarz'].includes(r.oczekujace.typ) && Date.now() - (r.oczekujace.czas || 0) < 15 * 60000) {
       rysujKarte(r.oczekujace.typ === 'mail' ? { typ: 'szkic', do: r.oczekujace.od, temat: r.oczekujace.szkic.temat, tresc: r.oczekujace.szkic.tresc } : { typ: 'kalendarz', ...r.oczekujace.dane, kiedy: r.oczekujace.dane.start.replace('T', ' ') });
       $('#odp').textContent = 'Czeka na Twoje potwierdzenie.';
@@ -1215,7 +1334,7 @@ $('#btnBaza').onclick = async () => {
   finally { b.disabled = false; b.textContent = 'Wgraj bazę'; }
 };
 $('#btnUst').onclick = () => { ladujBaze(); pokaz('#ekranUst'); $('#komunikat').textContent = ''; ladujZakladki(); };
-$('#btnWroc').onclick = () => pokaz('#ekranGlowny');
+$('#btnWroc').onclick = () => (profil && profil.finanse ? przelaczEkran('#ekranGlowny') : pokaz('#ekranGlowny'));
 $('#btnPush').onclick = wlaczPush;
 $('#btnSzukajArkusza').onclick = szukajArkusza;
 $('#mamDyzury').onchange = async () => { try { profil = (await api('ustawienia', { dyzury: $('#mamDyzury').checked })).profil; $('#kartaDyzury').classList.toggle('ukryty', profil.dyzury === false); } catch (e) { $('#komunikat').textContent = e.message; } };

@@ -14,6 +14,7 @@ const komendy = require('./komendy');
 const tabela = require('./tabela');
 const pytania = require('./pytania');
 const dyzury = require('./dyzury');
+const finanse = require('./finanse');
 const czujka = require('./czujka');
 
 admin.initializeApp();
@@ -145,6 +146,14 @@ async function zrobBrief(email) {
     if (!(await zRef.get()).exists) await zRef.set({ dzien: dzis, tekst: `Zaznacz swoje dyżury na ${dyzury.nazwaMiesiaca(nast)} - karta „Dyżury” w Asystentce`, zrobione: false, utworzono: Date.now(), od: 'Asystentka' });
   }
   a.dyzurDzis = (await dyzury.dnia(db, dzis).catch(() => [])).map(o => o.imie);
+  // finanse: Dominika i Ada dostają w briefie płatności i stan miesiąca
+  if (finanse.czyFinanse(email)) a.finanse = await finanse.doBriefu(db).catch(e => { logger.warn('finanse brief', e.message); return null; });
+  // Magda: 15. i ostatniego dnia miesiąca podaje Dominice zysk biura
+  const ostatni = czas.dodajDni(dzis, 1).slice(8, 10) === '01';
+  if (finanse.czyPodajeZysk(email) && (dzis.slice(8, 10) === '15' || ostatni)) {
+    const zRef = ref.collection('zadania').doc(`zysk-${dzis}`);
+    if (!(await zRef.get()).exists) await zRef.set({ dzien: dzis, tekst: 'Podaj Dominice zysk biura: najem długi i krótki (karta „Zysk dla Dominiki”)', zrobione: false, utworzono: Date.now(), od: 'Asystentka' });
+  }
   await zalegle(email);
   const [zd, zj, zz] = await Promise.all([zadaniaDnia(email, dzis), zadaniaDnia(email, czas.dodajDni(dzis, 1)), []]).catch(() => [[], [], []]);
   a.wiadomosciOdDziewczyn = (await noweWiadomosci(email).catch(() => [])).map(w => `${w.odImie}: ${w.tekst}`);
@@ -192,7 +201,7 @@ function profil(a) {
   return { email: a.email, imie: a.imie, foto: a.foto, godzina: a.godzina, dniRobocze: a.dniRobocze !== false, punkty: a.punkty || [],
     powiadomienia: (a.push || []).filter(dobraSub).length, polaczenie: a.polaczenie || 'ok',
     arkusze: (a.arkusze || []).map(x => ({ id: x.id, nazwa: x.nazwa })), zakladkaTabeli: a.zakladkaTabeli || '', tourWidziany: !!a.tourWidziany, czujkaMaile: a.czujkaMaile !== false, dyzury: a.dyzury !== false, czujkaLeady: a.czujkaLeady !== false,
-    menadzerka: czyMenadzerka(a.email), adminka: czyAdminka(a.email),
+    menadzerka: czyMenadzerka(a.email), adminka: czyAdminka(a.email), finanse: finanse.czyFinanse(a.email), podajeZysk: finanse.czyPodajeZysk(a.email),
     brakZgod: g.ZAKRESY.filter(z => z.startsWith('https') && !String(a.zakres || '').includes(z)).length > 0 };
 }
 
@@ -315,6 +324,67 @@ exports.api = onRequest({ region: REGION, secrets: SEKRETY, cors: [/^https:\/\/m
         if (!r.ok) { logger.warn('transkrypcja', JSON.stringify(d).slice(0, 400)); return res.status(502).json({ blad: 'Rozpoznawanie mowy niedostępne' }); }
         const tekst = (d.results || []).map(x => (x.alternatives && x.alternatives[0] && x.alternatives[0].transcript) || '').join(' ').trim();
         return res.json({ tekst });
+      }
+      // ---------- finanse (Dominika, Ada) ----------
+      case 'fin_miesiac': case 'fin_rok': case 'fin_dodaj': case 'fin_status': case 'fin_usun': case 'fin_stale': case 'fin_stale_zapisz': case 'fin_stale_usun': {
+        if (!finanse.czyFinanse(email)) return res.status(403).json({ blad: 'Brak dostępu do finansów' });
+        const imie = a.nazwa || a.imie || email;
+        const powiadomInne = async (tytul, tresc) => { for (const e of finanse.FINANSE.filter(x => x !== email)) await wyslijPush(e, { tytul, tresc, url: './?finanse=1', tag: 'fin-' + Date.now() }).catch(() => {}); };
+        if (body.akcja === 'fin_miesiac') {
+          const m = /^\d{4}-\d{2}$/.test(body.miesiac || '') ? body.miesiac : finanse.miesiacZ(czas.dzien());
+          const lista = await finanse.pozycje(db, m);
+          return res.json({ miesiac: m, pozycje: lista, podsumowanie: finanse.podsumuj(lista), kategorie: { wydatek: finanse.KATEGORIE_WYDATKOW, wplyw: finanse.KATEGORIE_WPLYWOW } });
+        }
+        if (body.akcja === 'fin_rok') return res.json(await finanse.rok(db, /^\d{4}$/.test(String(body.rok)) ? String(body.rok) : czas.dzien().slice(0, 4)));
+        if (body.akcja === 'fin_dodaj') {
+          const typ = body.typ === 'wplyw' ? 'wplyw' : 'wydatek', k = finanse.kwota(body.kwota), nazwa = String(body.nazwa || '').trim().slice(0, 200);
+          const termin = /^\d{4}-\d{2}-\d{2}$/.test(body.termin || '') ? body.termin : czas.dzien();
+          if (!nazwa || !(k > 0)) return res.status(400).json({ blad: 'Wpisz nazwę i kwotę' });
+          const kat = (typ === 'wplyw' ? finanse.KATEGORIE_WPLYWOW : finanse.KATEGORIE_WYDATKOW).includes(body.kategoria) ? body.kategoria : 'Inne';
+          const d = await finanse.col(db).add({ miesiac: termin.slice(0, 7), typ, kategoria: kat, nazwa, kwota: k, termin, status: typ === 'wplyw' ? (body.wplynelo ? 'wplynelo' : 'oczekiwane') : 'do_zaplaty', zrodlo: 'reczne', kto: imie, czas: Date.now() });
+          if (typ === 'wydatek') await powiadomInne('Nowa płatność do zrobienia', `${nazwa}: ${k} zł, termin ${termin} (dodała ${imie})`);
+          return res.json({ ok: true, id: d.id });
+        }
+        if (body.akcja === 'fin_status') {
+          const dRef = finanse.col(db).doc(String(body.id || '-')); const p = (await dRef.get()).data();
+          if (!p) return res.status(404).json({ blad: 'Nie ma takiej pozycji' });
+          const dozw = p.typ === 'wplyw' ? ['oczekiwane', 'wplynelo'] : ['do_zaplaty', 'wyslany', 'potwierdzony'];
+          if (!dozw.includes(body.status)) return res.status(400).json({ blad: 'Zły status' });
+          await dRef.update({ status: body.status, [`zmiana_${body.status}`]: { kto: imie, kiedy: Date.now() } });
+          if (body.status === 'wyslany') await powiadomInne('Przelew wysłany - do potwierdzenia', `${p.nazwa}: ${p.kwota} zł (${imie}). Potwierdź, gdy pojawi się na wyciągu.`);
+          if (body.status === 'potwierdzony') await powiadomInne('Przelew potwierdzony na koncie', `${p.nazwa}: ${p.kwota} zł`);
+          return res.json({ ok: true });
+        }
+        if (body.akcja === 'fin_usun') { await finanse.col(db).doc(String(body.id || '-')).delete(); return res.json({ ok: true }); }
+        if (body.akcja === 'fin_stale') return res.json({ stale: (await db.collection('finanse_stale').get()).docs.map(x => ({ id: x.id, ...x.data() })).sort((x, y) => (+x.dzien || 0) - (+y.dzien || 0)) });
+        if (body.akcja === 'fin_stale_zapisz') {
+          const nazwa = String(body.nazwa || '').trim().slice(0, 200), k = finanse.kwota(body.kwota), dz = Math.min(Math.max(parseInt(body.dzien, 10) || 10, 1), 28);
+          if (!nazwa || !(k > 0)) return res.status(400).json({ blad: 'Wpisz nazwę i kwotę' });
+          const sRef = body.id ? db.collection('finanse_stale').doc(String(body.id)) : db.collection('finanse_stale').doc();
+          await sRef.set({ nazwa, kwota: k, dzien: dz, aktywny: true, kto: imie, czas: Date.now() }, { merge: true });
+          // bieżący miesiąc: dopisz / popraw pozycję
+          const m = finanse.miesiacZ(czas.dzien());
+          await finanse.col(db).doc(`stale-${sRef.id}-${m}`).set({ miesiac: m, typ: 'wydatek', kategoria: 'Koszty stałe', nazwa, kwota: k, termin: `${m}-${String(dz).padStart(2, '0')}`, zrodlo: 'stale', staly: sRef.id, czas: Date.now() }, { merge: true });
+          const pRef = finanse.col(db).doc(`stale-${sRef.id}-${m}`); if (!(await pRef.get()).data().status) await pRef.update({ status: 'do_zaplaty' });
+          return res.json({ ok: true, id: sRef.id });
+        }
+        if (body.akcja === 'fin_stale_usun') { await db.collection('finanse_stale').doc(String(body.id || '-')).set({ aktywny: false }, { merge: true }); return res.json({ ok: true }); }
+        return res.status(400).json({ blad: 'Nieznana akcja' });
+      }
+      case 'zysk_podaj': {   // Magda: zysk biura z najmu długiego i krótkiego - do tabelki Dominiki
+        if (!finanse.czyPodajeZysk(email) && !finanse.czyFinanse(email)) return res.status(403).json({ blad: 'Brak uprawnień' });
+        const dzis = czas.dzien(), okres = +dzis.slice(8, 10) <= 15 ? `1-15.${dzis.slice(5, 7)}` : `16-${new Date(Date.UTC(+dzis.slice(0, 4), +dzis.slice(5, 7), 0)).getUTCDate()}.${dzis.slice(5, 7)}`;
+        const wpisy = [['dlugi', 'Zysk - najem długi', 'Zysk biura - najem długi'], ['krotki', 'Zysk - najem krótki', 'Zysk biura - najem krótki']];
+        const dodane = [];
+        for (const [pole, kat, nazwa] of wpisy) {
+          const k = finanse.kwota(body[pole]); if (!(k > 0)) continue;
+          await finanse.col(db).doc(`zysk-${pole}-${dzis.slice(0, 7)}-${+dzis.slice(8, 10) <= 15 ? 'a' : 'b'}`).set({ miesiac: dzis.slice(0, 7), typ: 'wplyw', kategoria: kat, nazwa: `${nazwa} (${okres})`, kwota: k, termin: dzis, status: 'wplynelo', zrodlo: 'magda', kto: a.nazwa || a.imie || email, czas: Date.now() });
+          dodane.push(`${nazwa.replace('Zysk biura - ', '')}: ${k} zł`);
+        }
+        if (!dodane.length) return res.status(400).json({ blad: 'Wpisz co najmniej jedną kwotę' });
+        await wyslijPush('dominika@kramm.pl', { tytul: 'Zysk biura od Magdy', tresc: dodane.join(', ') + ` (${okres})`, url: './?finanse=1', tag: 'zysk-' + dzis }).catch(() => {});
+        const zRef = ref.collection('zadania').doc(`zysk-${dzis}`); if ((await zRef.get()).exists) await zRef.update({ zrobione: true });
+        return res.json({ ok: true, dodane });
       }
       case 'dyzury_miesiac': {
         const m = /^\d{4}-\d{2}$/.test(body.miesiac || '') ? body.miesiac : dyzury.miesiacZ(czas.dzien());
