@@ -289,7 +289,7 @@
     </div>
     <div class="karta">
       <h3>Na telefonie</h3>
-      <p class="info" style="text-align:center">Wersja 14.12 b</p>
+      <p class="info" style="text-align:center">Wersja 14.12 c</p>
       <button class="glowny jasny" id="btnTour" style="margin-bottom:8px">Pokaż wprowadzenie do aplikacji</button>
       <button class="glowny" id="btnIkona">Dodaj ikonę Asystentki KRAMM na pulpit</button>
       <p class="info" id="ikonaInfo"></p>
@@ -380,6 +380,17 @@
       <div id="finStale" style="margin-top:8px"></div>
       <div style="display:flex;gap:6px;margin-top:8px"><input type="text" id="staleNazwa" placeholder="Nazwa" style="flex:2"><input type="text" id="staleKwota" inputmode="decimal" placeholder="zł" style="flex:1"><input type="number" id="staleDzien" min="1" max="28" placeholder="dzień" style="flex:1"></div>
       <button class="glowny jasny" id="btnStale" style="margin-top:8px">Dodaj koszt stały</button></details></div>
+    <div class="karta" id="kartaTrello"><h3 style="margin-top:0">Trello <small id="trelloKto" style="color:var(--szary);font-weight:400"></small></h3>
+      <div id="trelloTresc"><div class="pusto">Ładuję...</div></div>
+      <div id="trelloDodaj" class="ukryty" style="margin-top:10px">
+        <input type="text" id="trelloNazwa" placeholder="Co jest do zrobienia?" style="margin-bottom:8px">
+        <div style="display:flex;gap:8px;align-items:center"><input type="date" id="trelloTermin" style="flex:1"><label style="display:flex;gap:6px;align-items:center;font-size:15px"><input type="checkbox" id="trelloPilne"> Pilne</label></div>
+        <button class="glowny" id="btnTrelloDodaj" style="margin-top:8px">Dodaj do Trello</button></div>
+      <details id="trelloUst" style="margin-top:10px"><summary style="cursor:pointer;font-size:14px;color:var(--szary)">Ustawienia Trello</summary>
+        <div id="trelloUstTresc" style="margin-top:8px;font-size:15px"></div>
+        <div id="trelloForm" class="ukryty"><input type="text" id="trelloKlucz" placeholder="Klucz API Trello" autocomplete="off" autocapitalize="off" style="margin:8px 0"><input type="password" id="trelloToken" placeholder="Token Trello" autocomplete="new-password" style="margin-bottom:8px"><button class="glowny jasny" id="btnTrelloPolacz">Połącz z Trello</button></div>
+        <button id="btnTrelloOdlacz" class="ukryty" style="background:none;border:none;color:#b0544a;margin-top:6px">Odłącz Trello</button></details>
+      <div id="trelloKom" style="text-align:center;font-size:14px;margin-top:6px;min-height:18px"></div></div>
     <div class="karta" id="kartaSaldeo"><details id="saldeoDet"><summary style="cursor:pointer"><b>Saldeo</b> <small id="saldeoKrotko" style="color:var(--szary)"></small></summary>
       <div id="saldeoStan" style="margin-top:8px;font-size:15px"></div>
       <div id="saldeoForm" class="ukryty" style="margin-top:8px">
@@ -710,7 +721,7 @@ async function ladujFinanse(m) {
     $('#finWplywy').innerHTML = wpl.length ? wpl.map(wiersz).join('') : '<div class="pusto">Brak wpływów w tym miesiącu.</div>';
     document.querySelectorAll('[data-fst]').forEach(b => b.onclick = async () => { b.disabled = true; try { await api('fin_status', { id: b.dataset.fid, status: b.dataset.fst }); ladujFinanse(); } catch (e) { alertFin(e.message); b.disabled = false; } });
     document.querySelectorAll('[data-fusun]').forEach(b => b.onclick = async () => { b.disabled = true; try { await api('fin_usun', { id: b.dataset.fusun }); ladujFinanse(); } catch (e) { b.disabled = false; } });
-    ladujStale(); ladujRok(); ladujSaldeo();
+    ladujStale(); ladujRok(); ladujSaldeo(); ladujTrello();
   } catch (e) { $('#finWydatki').innerHTML = `<div class="pusto">${esc(e.message)}</div>`; }
 }
 function alertFin(t) { $('#finStatus').innerHTML = `<span style="color:#b0544a">${esc(t)}</span>`; }
@@ -730,6 +741,37 @@ async function ladujStale() {
   } catch (e) {}
 }
 $('#btnStale').onclick = async () => { try { await api('fin_stale_zapisz', { nazwa: $('#staleNazwa').value, kwota: $('#staleKwota').value, dzien: $('#staleDzien').value }); $('#staleNazwa').value = $('#staleKwota').value = $('#staleDzien').value = ''; ladujFinanse(); } catch (e) { alertFin(e.message); } };
+// Trello (Dominika <-> Ada)
+async function ladujTrello() {
+  let st; try { st = await api('trello_stan'); } catch (e) { $('#trelloTresc').innerHTML = `<div class="pusto">${esc(e.message)}</div>`; return; }
+  const pol = !!st.polaczone; $('#trelloForm').classList.toggle('ukryty', pol); $('#btnTrelloOdlacz').classList.toggle('ukryty', !pol); $('#trelloDodaj').classList.toggle('ukryty', !pol);
+  if (!pol) { $('#trelloKto').textContent = ''; $('#trelloTresc').innerHTML = '<div class="pusto">Trello nie jest jeszcze połączone - otwórz „Ustawienia Trello” poniżej.</div>';
+    $('#trelloUstTresc').innerHTML = 'Klucz i token: wejdź na <b>trello.com/power-ups/admin</b> → „Nowy” → nazwa „Asystentka KRAMM” → zakładka <b>Klucz API</b> → „Wygeneruj nowy klucz API”. Obok klucza kliknij link <b>Token</b>, zatwierdź „Zezwól” i skopiuj token.'; $('#trelloUst').open = true; return; }
+  $('#trelloUstTresc').innerHTML = (st.tablice || []).length > 1 ? `Tablica: <select id="trelloTablica" style="width:100%;margin-top:4px">${st.tablice.map(b => `<option value="${esc(b.id)}"${b.id === st.tablica ? ' selected' : ''}>${esc(b.nazwa)}</option>`).join('')}</select>` : `Tablica: <b>${esc(((st.tablice || [])[0] || {}).nazwa || '')}</b>`;
+  const sel = $('#trelloTablica'); if (sel) sel.onchange = async () => { await api('trello_tablica', { tablica: sel.value }).catch(e => $('#trelloKom').textContent = e.message); ladujTrello(); };
+  try {
+    const r = await api('trello_karty'); const jaAda = r.ja === 'info@kramm.pl';
+    const moja = jaAda ? 'dlaAdy' : 'dlaDominiki', zlec = jaAda ? 'dlaDominiki' : 'dlaAdy', dzis = dzisISO();
+    $('#trelloKto').textContent = jaAda ? '· z Dominiką' : '· z Adą';
+    const w = (c, przycisk) => { const zal = c.termin && c.termin < dzis; return `<div class="fpoz"><div class="opis"><div>${c.pilne ? '<b style="color:#b0544a">PILNE</b> ' : ''}${esc(c.nazwa)}</div>${c.termin ? `<small style="color:${zal ? '#b0544a' : 'var(--szary)'}">${esc(nazwaDnia(c.termin))}${zal ? ' · po terminie' : ''}</small><br>` : ''}${przycisk ? `<button data-tzr="${esc(c.id)}">Zrobione ✓</button>` : ''}</div></div>`; };
+    const otw = l => (r.karty[l] || []).filter(c => !c.zrobione);
+    $('#trelloTresc').innerHTML = `<b style="font-size:15px">Dla mnie (${esc(r.listy[moja])})</b>${otw(moja).length ? otw(moja).map(c => w(c, true)).join('') : '<div class="pusto">Nic nie czeka.</div>'}
+      <b style="font-size:15px;display:block;margin-top:10px">Zleciłam (${esc(r.listy[zlec])})</b>${otw(zlec).length ? otw(zlec).map(c => w(c, false)).join('') : '<div class="pusto">Wszystko zrobione.</div>'}`;
+    document.querySelectorAll('[data-tzr]').forEach(b => b.onclick = async () => { b.disabled = true; try { await api('trello_zrobione', { id: b.dataset.tzr }); ladujTrello(); } catch (e) { $('#trelloKom').textContent = e.message; b.disabled = false; } });
+  } catch (e) { $('#trelloTresc').innerHTML = `<div class="pusto">${esc(e.message)}</div>`; }
+}
+$('#btnTrelloPolacz').onclick = async () => {
+  const b = $('#btnTrelloPolacz'); b.disabled = true; $('#trelloKom').textContent = 'Łączę...';
+  try { await api('trello_polacz', { klucz: $('#trelloKlucz').value, token: $('#trelloToken').value }); $('#trelloToken').value = ''; $('#trelloKom').innerHTML = '<span style="color:#3c9a5f">✓ Połączone - listy są gotowe na tablicy</span>'; ladujTrello(); }
+  catch (e) { $('#trelloKom').innerHTML = `<span style="color:#b0544a">${esc(e.message)}</span>`; } finally { b.disabled = false; }
+};
+$('#btnTrelloOdlacz').onclick = async () => { await api('trello_odlacz').catch(() => {}); ladujTrello(); };
+$('#btnTrelloDodaj').onclick = async () => {
+  const b = $('#btnTrelloDodaj'); b.disabled = true;
+  try { await api('trello_dodaj', { nazwa: $('#trelloNazwa').value, termin: $('#trelloTermin').value, pilne: $('#trelloPilne').checked });
+    $('#trelloNazwa').value = ''; $('#trelloTermin').value = ''; $('#trelloPilne').checked = false; $('#trelloKom').innerHTML = '<span style="color:#3c9a5f">✓ Dodane i wysłane</span>'; ladujTrello(); }
+  catch (e) { $('#trelloKom').innerHTML = `<span style="color:#b0544a">${esc(e.message)}</span>`; } finally { b.disabled = false; }
+};
 // Saldeo (tylko odczyt wyciągów)
 function rysujSaldeo(r) {
   const pol = !!r.polaczone; $('#saldeoForm').classList.toggle('ukryty', pol); $('#saldeoAkcje').classList.toggle('ukryty', !pol);

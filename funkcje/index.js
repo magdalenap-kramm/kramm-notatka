@@ -16,6 +16,7 @@ const pytania = require('./pytania');
 const dyzury = require('./dyzury');
 const finanse = require('./finanse');
 const saldeo = require('./saldeo');
+const trello = require('./trello');
 const czujka = require('./czujka');
 
 admin.initializeApp();
@@ -149,6 +150,7 @@ async function zrobBrief(email) {
   a.dyzurDzis = (await dyzury.dnia(db, dzis).catch(() => [])).map(o => o.imie);
   // finanse: Dominika i Ada dostają w briefie płatności i stan miesiąca
   if (finanse.czyFinanse(email)) a.finanse = await finanse.doBriefu(db).catch(e => { logger.warn('finanse brief', e.message); return null; });
+  if (finanse.czyFinanse(email)) { const tr = await trello.doBriefu(db, email).catch(() => null); if (tr && a.finanse) a.finanse.trello = tr; else if (tr) a.finanse = { trello: tr }; }
   // Magda: 15. i ostatniego dnia miesiąca podaje Dominice zysk biura
   const ostatni = czas.dodajDni(dzis, 1).slice(8, 10) === '01';
   if (finanse.czyPodajeZysk(email) && (dzis.slice(8, 10) === '15' || ostatni)) {
@@ -381,6 +383,26 @@ exports.api = onRequest({ region: REGION, secrets: SEKRETY, cors: [/^https:\/\/m
           if (body.akcja === 'saldeo_sync' || body.akcja === 'saldeo_polacz') await saldeo.synchronizuj(db, finanse.col, null, m => finanse.pozycje(db, m));
         } catch (e) { return res.status(400).json({ blad: e.message, ...(await saldeo.stan(db)) }); }
         return res.json(await saldeo.stan(db));
+      }
+      case 'trello_stan': case 'trello_polacz': case 'trello_tablica': case 'trello_karty': case 'trello_dodaj': case 'trello_zrobione': case 'trello_odlacz': {
+        if (!finanse.czyFinanse(email)) return res.status(403).json({ blad: 'Brak dostępu' });
+        try {
+          if (body.akcja === 'trello_polacz') return res.json(await trello.polacz(db, { klucz: body.klucz, token: body.token }));
+          if (body.akcja === 'trello_tablica') { await db.collection('ustawienia').doc('trello').update({ tablica: String(body.tablica || '') }); await trello.przygotujListy(db); }
+          if (body.akcja === 'trello_odlacz') { await db.collection('ustawienia').doc('trello').delete(); await db.collection('ustawienia').doc('trello_stan').delete(); }
+          if (body.akcja === 'trello_karty') return res.json({ karty: await trello.karty(db), listy: trello.LISTY, ja: email });
+          if (body.akcja === 'trello_dodaj') {
+            const nazwa = String(body.nazwa || '').trim(); if (!nazwa) return res.status(400).json({ blad: 'Wpisz, co jest do zrobienia' });
+            const dla = email === 'info@kramm.pl' ? 'dlaDominiki' : 'dlaAdy';
+            const id = await trello.dodaj(db, { dla, nazwa, termin: body.termin, pilne: !!body.pilne });
+            const doKogo = dla === 'dlaAdy' ? 'info@kramm.pl' : 'dominika@kramm.pl';
+            await wyslijPush(doKogo, { tytul: `${body.pilne ? 'PILNE - ' : ''}Nowe w Trello od ${a.imie || 'KRAMM'}`, tresc: nazwa.slice(0, 140), url: './?finanse=1', tag: 'trello-' + id }).catch(() => {});
+            const st = db.collection('ustawienia').doc('trello_stan'); const z = ((await st.get()).data() || {}).znane || {}; z[id] = { lista: dla, nazwa }; await st.set({ znane: z }, { merge: true });
+            return res.json({ ok: true, id });
+          }
+          if (body.akcja === 'trello_zrobione') await trello.zrobione(db, String(body.id || ''));
+        } catch (e) { return res.status(400).json({ blad: e.message }); }
+        return res.json(await trello.stan(db));
       }
       case 'zysk_podaj': {   // Magda: zysk biura z najmu długiego i krótkiego - do tabelki Dominiki
         if (!finanse.czyPodajeZysk(email) && !finanse.czyFinanse(email)) return res.status(403).json({ blad: 'Brak uprawnień' });
@@ -654,6 +676,11 @@ exports.saldeoSync = onSchedule({ region: REGION, schedule: '7 8-19 * * 1-5', ti
   const powiadom = async (tytul, tresc) => { for (const e of finanse.FINANSE) await wyslijPush(e, { tytul, tresc: tresc || 'Szczegóły w zakładce Finanse', url: './?finanse=1', tag: 'saldeo-' + Date.now() }).catch(() => {}); };
   try { await saldeo.synchronizuj(db, finanse.col, powiadom, m => finanse.pozycje(db, m)); } catch (e) { logger.warn('saldeo', e.message); }
   try { await saldeo.alarmNiepotwierdzonych(db, finanse.col, powiadom); } catch (e) { logger.warn('saldeo alarm', e.message); }
+});
+
+// ---------- Trello: co 15 minut w dni robocze 7-20 (nowe karty i zrobione) ----------
+exports.trelloSync = onSchedule({ region: REGION, schedule: '*/15 7-20 * * 1-5', timeZone: czas.STREFA, secrets: SEKRETY, timeoutSeconds: 120 }, async () => {
+  try { await trello.synchronizuj(db, (e, w) => wyslijPush(e, w).catch(() => {})); } catch (e) { logger.warn('trello', e.message); }
 });
 
 exports._test = { podsumowanie };
