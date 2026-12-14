@@ -15,6 +15,7 @@ const tabela = require('./tabela');
 const pytania = require('./pytania');
 const dyzury = require('./dyzury');
 const finanse = require('./finanse');
+const saldeo = require('./saldeo');
 const czujka = require('./czujka');
 
 admin.initializeApp();
@@ -371,6 +372,16 @@ exports.api = onRequest({ region: REGION, secrets: SEKRETY, cors: [/^https:\/\/m
         if (body.akcja === 'fin_stale_usun') { await db.collection('finanse_stale').doc(String(body.id || '-')).set({ aktywny: false }, { merge: true }); return res.json({ ok: true }); }
         return res.status(400).json({ blad: 'Nieznana akcja' });
       }
+      case 'saldeo_stan': case 'saldeo_polacz': case 'saldeo_sync': case 'saldeo_firma': case 'saldeo_odlacz': {
+        if (!finanse.czyFinanse(email)) return res.status(403).json({ blad: 'Brak dostępu do finansów' });
+        try {
+          if (body.akcja === 'saldeo_polacz') await saldeo.polacz(db, { username: body.login, token: body.token });
+          if (body.akcja === 'saldeo_firma') await db.collection('ustawienia').doc('saldeo').update({ firma: String(body.firma || '') });
+          if (body.akcja === 'saldeo_odlacz') await db.collection('ustawienia').doc('saldeo').delete();
+          if (body.akcja === 'saldeo_sync' || body.akcja === 'saldeo_polacz') await saldeo.synchronizuj(db, finanse.col, null, m => finanse.pozycje(db, m));
+        } catch (e) { return res.status(400).json({ blad: e.message, ...(await saldeo.stan(db)) }); }
+        return res.json(await saldeo.stan(db));
+      }
       case 'zysk_podaj': {   // Magda: zysk biura z najmu długiego i krótkiego - do tabelki Dominiki
         if (!finanse.czyPodajeZysk(email) && !finanse.czyFinanse(email)) return res.status(403).json({ blad: 'Brak uprawnień' });
         const dzis = czas.dzien(), okres = +dzis.slice(8, 10) <= 15 ? `1-15.${dzis.slice(5, 7)}` : `16-${new Date(Date.UTC(+dzis.slice(0, 4), +dzis.slice(5, 7), 0)).getUTCDate()}.${dzis.slice(5, 7)}`;
@@ -636,6 +647,13 @@ exports.czujka = onSchedule({ region: REGION, schedule: 'every 15 minutes', time
       await sRef.set({ ...st, ...nowy, czas: Date.now() });
     } catch (e) { logger.warn('czujka', a.email, e.message); }
   }
+});
+
+// ---------- Saldeo: co godzinę w dni robocze 8-19 sprawdza wyciągi (tylko odczyt) ----------
+exports.saldeoSync = onSchedule({ region: REGION, schedule: '7 8-19 * * 1-5', timeZone: czas.STREFA, secrets: SEKRETY, timeoutSeconds: 300, memory: '512MiB' }, async () => {
+  const powiadom = async (tytul, tresc) => { for (const e of finanse.FINANSE) await wyslijPush(e, { tytul, tresc: tresc || 'Szczegóły w zakładce Finanse', url: './?finanse=1', tag: 'saldeo-' + Date.now() }).catch(() => {}); };
+  try { await saldeo.synchronizuj(db, finanse.col, powiadom, m => finanse.pozycje(db, m)); } catch (e) { logger.warn('saldeo', e.message); }
+  try { await saldeo.alarmNiepotwierdzonych(db, finanse.col, powiadom); } catch (e) { logger.warn('saldeo alarm', e.message); }
 });
 
 exports._test = { podsumowanie };

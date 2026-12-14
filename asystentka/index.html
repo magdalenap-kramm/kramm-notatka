@@ -289,7 +289,7 @@
     </div>
     <div class="karta">
       <h3>Na telefonie</h3>
-      <p class="info" style="text-align:center">Wersja 14.12</p>
+      <p class="info" style="text-align:center">Wersja 14.12 b</p>
       <button class="glowny jasny" id="btnTour" style="margin-bottom:8px">Pokaż wprowadzenie do aplikacji</button>
       <button class="glowny" id="btnIkona">Dodaj ikonę Asystentki KRAMM na pulpit</button>
       <p class="info" id="ikonaInfo"></p>
@@ -368,7 +368,7 @@
     <div class="dni" style="margin-top:6px"><button id="finWstecz" aria-label="Poprzedni miesiąc">‹</button><b id="finMiesiac" style="font-size:20px"></b><button id="finDalej" aria-label="Następny miesiąc">›</button></div>
     <div class="kafle" id="finKafle"></div>
     <div class="karta"><h3 style="margin-top:0">Do zapłaty<small id="finIleDoZ"></small></h3><div id="finWydatki"><div class="pusto">Ładuję...</div></div>
-      <p class="info" style="margin:8px 0 0">„Wysłany” = przelew zlecony. Pozycja znika z listy dopiero po „Potwierdź na koncie”, gdy przelew widać na wyciągu.</p></div>
+      <p class="info" style="margin:8px 0 0">„Wysłany” = przelew zlecony. Pozycja znika z listy dopiero po potwierdzeniu na koncie - robi to Saldeo samo, gdy przelew pojawi się na wyciągu (albo ręcznie „Potwierdź na koncie”).</p></div>
     <div class="karta"><h3 style="margin-top:0">Wpływy</h3><div id="finWplywy"><div class="pusto">Ładuję...</div></div></div>
     <div class="karta"><h3 style="margin-top:0">Dodaj pozycję</h3>
       <div style="display:flex;gap:6px;margin-bottom:8px"><button type="button" class="zakl akt" data-fintyp="wydatek">Płatność</button><button type="button" class="zakl" data-fintyp="wplyw">Wpływ</button></div>
@@ -380,6 +380,15 @@
       <div id="finStale" style="margin-top:8px"></div>
       <div style="display:flex;gap:6px;margin-top:8px"><input type="text" id="staleNazwa" placeholder="Nazwa" style="flex:2"><input type="text" id="staleKwota" inputmode="decimal" placeholder="zł" style="flex:1"><input type="number" id="staleDzien" min="1" max="28" placeholder="dzień" style="flex:1"></div>
       <button class="glowny jasny" id="btnStale" style="margin-top:8px">Dodaj koszt stały</button></details></div>
+    <div class="karta" id="kartaSaldeo"><details id="saldeoDet"><summary style="cursor:pointer"><b>Saldeo</b> <small id="saldeoKrotko" style="color:var(--szary)"></small></summary>
+      <div id="saldeoStan" style="margin-top:8px;font-size:15px"></div>
+      <div id="saldeoForm" class="ukryty" style="margin-top:8px">
+        <p class="info" style="margin:0 0 8px">Asystentka tylko czyta wyciągi z Saldeo - nigdy nie robi przelewów. Co godzinę w dni robocze sama potwierdza przelewy, które pojawiły się na wyciągu, i dopisuje wpływy.</p>
+        <input type="text" id="saldeoLogin" placeholder="Login Saldeo (użytkownik API)" autocomplete="off" autocapitalize="off" style="margin-bottom:8px">
+        <input type="password" id="saldeoToken" placeholder="Token API z Saldeo" autocomplete="new-password" style="margin-bottom:8px">
+        <button class="glowny" id="btnSaldeoPolacz">Połącz z Saldeo</button></div>
+      <div id="saldeoAkcje" class="ukryty" style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap"><button class="glowny jasny" id="btnSaldeoSync" style="flex:1">Sprawdź wyciągi teraz</button><button id="btnSaldeoOdlacz" style="background:none;border:none;color:#b0544a">Odłącz</button></div>
+      <div id="saldeoKom" style="text-align:center;font-size:14px;margin-top:6px;min-height:18px"></div></details></div>
     <div class="karta"><h3 style="margin-top:0">Rok <span id="finRokNr"></span></h3><div id="finRok" style="overflow-x:auto"><div class="pusto">Ładuję...</div></div></div>
   </section>
   <nav class="dolny-pasek ukryty" id="dolnyPasek"><button type="button" class="akt" data-ekran="#ekranGlowny"><span>🎙️</span>Asystentka</button><button type="button" data-ekran="#ekranFinanse"><span>📊</span>Finanse</button></nav>
@@ -696,12 +705,12 @@ async function ladujFinanse(m) {
     const wiersz = p => { const st = ST_FIN[p.status] || ST_FIN.do_zaplaty, zal = p.typ === 'wydatek' && p.status === 'do_zaplaty' && p.termin < dzis;
       const akcje = p.typ === 'wydatek' ? (p.status === 'do_zaplaty' ? `<button data-fst="wyslany" data-fid="${esc(p.id)}">Wysłany</button>` : `<button data-fst="potwierdzony" data-fid="${esc(p.id)}">Potwierdź na koncie</button> <button data-fst="do_zaplaty" data-fid="${esc(p.id)}" style="background:#f6eef0;color:#7a7385">Cofnij</button>`)
         : (p.status === 'wplynelo' ? `<button data-fst="oczekiwane" data-fid="${esc(p.id)}" style="background:#f6eef0;color:#7a7385">Cofnij</button>` : `<button data-fst="wplynelo" data-fid="${esc(p.id)}">Wpłynęło</button>`);
-      return `<div class="fpoz"><div class="opis"><div>${esc(p.nazwa)}</div><small style="color:${zal ? '#b0544a' : 'var(--szary)'}">${esc(p.kategoria)} · ${esc(nazwaDnia(p.termin))}${zal ? ' · po terminie' : ''}</small><br><span class="st" style="background:${st[0]};color:${st[1]}">${st[2]}</span><br>${akcje}${p.zrodlo === 'reczne' ? ` <button data-fusun="${esc(p.id)}" style="background:none;color:#b0544a">Usuń</button>` : ''}</div><div class="kw">${zl(p.kwota)}</div></div>`; };
+      return `<div class="fpoz"><div class="opis"><div>${esc(p.nazwa)}</div><small style="color:${zal ? '#b0544a' : 'var(--szary)'}">${esc(p.kategoria)} · ${esc(nazwaDnia(p.termin))}${zal ? ' · po terminie' : ''}</small><br><span class="st" style="background:${st[0]};color:${st[1]}">${st[2]}${p.saldeo ? ' · z wyciągu Saldeo' : ''}</span><br>${akcje}${p.zrodlo === 'reczne' ? ` <button data-fusun="${esc(p.id)}" style="background:none;color:#b0544a">Usuń</button>` : ''}</div><div class="kw">${zl(p.kwota)}</div></div>`; };
     $('#finWydatki').innerHTML = wyd.length ? wyd.map(wiersz).join('') : '<div class="pusto">Wszystko zapłacone.</div>';
     $('#finWplywy').innerHTML = wpl.length ? wpl.map(wiersz).join('') : '<div class="pusto">Brak wpływów w tym miesiącu.</div>';
     document.querySelectorAll('[data-fst]').forEach(b => b.onclick = async () => { b.disabled = true; try { await api('fin_status', { id: b.dataset.fid, status: b.dataset.fst }); ladujFinanse(); } catch (e) { alertFin(e.message); b.disabled = false; } });
     document.querySelectorAll('[data-fusun]').forEach(b => b.onclick = async () => { b.disabled = true; try { await api('fin_usun', { id: b.dataset.fusun }); ladujFinanse(); } catch (e) { b.disabled = false; } });
-    ladujStale(); ladujRok();
+    ladujStale(); ladujRok(); ladujSaldeo();
   } catch (e) { $('#finWydatki').innerHTML = `<div class="pusto">${esc(e.message)}</div>`; }
 }
 function alertFin(t) { $('#finStatus').innerHTML = `<span style="color:#b0544a">${esc(t)}</span>`; }
@@ -721,6 +730,30 @@ async function ladujStale() {
   } catch (e) {}
 }
 $('#btnStale').onclick = async () => { try { await api('fin_stale_zapisz', { nazwa: $('#staleNazwa').value, kwota: $('#staleKwota').value, dzien: $('#staleDzien').value }); $('#staleNazwa').value = $('#staleKwota').value = $('#staleDzien').value = ''; ladujFinanse(); } catch (e) { alertFin(e.message); } };
+// Saldeo (tylko odczyt wyciągów)
+function rysujSaldeo(r) {
+  const pol = !!r.polaczone; $('#saldeoForm').classList.toggle('ukryty', pol); $('#saldeoAkcje').classList.toggle('ukryty', !pol);
+  $('#saldeoKrotko').textContent = pol ? (r.blad ? '· błąd połączenia' : '· połączone') : '· niepołączone';
+  if (!pol) { $('#saldeoStan').innerHTML = 'Wpisz login i token API z Saldeo. Token generuje się w Saldeo: <b>Ustawienia konta → API → Generuj token</b>.'; return; }
+  const f = (r.firmy || []).find(x => x.id === r.firma);
+  const wyb = (r.firmy || []).length > 1 ? `<select id="saldeoFirma" style="width:100%;margin:6px 0">${r.firmy.map(x => `<option value="${esc(x.id)}"${x.id === r.firma ? ' selected' : ''}>${esc(x.nazwa || x.id)}</option>`).join('')}</select>` : `Firma: <b>${esc(f ? f.nazwa : r.firma)}</b><br>`;
+  const ost = r.ostatnia ? new Date(r.ostatnia).toLocaleString('pl-PL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'jeszcze nie';
+  const w = r.wynik ? ` · potwierdzone: ${r.wynik.potwierdzone}, nowe wpływy: ${r.wynik.wplywy}` : '';
+  $('#saldeoStan').innerHTML = `${wyb}Ostatnie sprawdzenie: ${esc(ost)}${esc(w)}${r.blad ? `<br><span style="color:#b0544a">${esc(r.blad)}</span>` : ''}`;
+  const sel = $('#saldeoFirma'); if (sel) sel.onchange = async () => { rysujSaldeo(await api('saldeo_firma', { firma: sel.value }).catch(e => ({ ...r, blad: e.message }))); };
+}
+async function ladujSaldeo() { try { rysujSaldeo(await api('saldeo_stan')); } catch (e) { $('#saldeoStan').textContent = e.message; } }
+$('#btnSaldeoPolacz').onclick = async () => {
+  const b = $('#btnSaldeoPolacz'); b.disabled = true; $('#saldeoKom').textContent = 'Łączę...';
+  try { rysujSaldeo(await api('saldeo_polacz', { login: $('#saldeoLogin').value, token: $('#saldeoToken').value })); $('#saldeoToken').value = ''; $('#saldeoKom').innerHTML = '<span style="color:#3c9a5f">✓ Połączone</span>'; ladujFinanse(); }
+  catch (e) { $('#saldeoKom').innerHTML = `<span style="color:#b0544a">${esc(e.message)}</span>`; } finally { b.disabled = false; }
+};
+$('#btnSaldeoSync').onclick = async () => {
+  const b = $('#btnSaldeoSync'); b.disabled = true; $('#saldeoKom').textContent = 'Sprawdzam wyciągi...';
+  try { rysujSaldeo(await api('saldeo_sync')); $('#saldeoKom').innerHTML = '<span style="color:#3c9a5f">✓ Sprawdzone</span>'; ladujFinanse(); }
+  catch (e) { $('#saldeoKom').innerHTML = `<span style="color:#b0544a">${esc(e.message)}</span>`; } finally { b.disabled = false; }
+};
+$('#btnSaldeoOdlacz').onclick = async () => { try { rysujSaldeo(await api('saldeo_odlacz')); $('#saldeoKom').textContent = 'Odłączone'; } catch (e) {} };
 async function ladujRok() {
   const rok = (finM || dzisISO()).slice(0, 4); $('#finRokNr').textContent = rok;
   try { const r = await api('fin_rok', { rok });

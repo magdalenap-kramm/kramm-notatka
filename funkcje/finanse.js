@@ -74,6 +74,7 @@ async function doBriefu(db) {
     zalegle_platnosci: wydatki.filter(p => p.termin && p.termin < dzis).map(p => `${p.nazwa} ${p.kwota} zł (termin ${p.termin})`),
     w_ciagu_7_dni: wydatki.filter(p => p.termin > dzis && p.termin <= czas.dodajDni(dzis, 7)).map(p => `${p.nazwa} ${p.kwota} zł (${p.termin})`),
     przelewy_czekajace_na_potwierdzenie: lista.filter(p => p.status === 'wyslany').length,
+    przelewy_bez_potwierdzenia_w_saldeo_ponad_2_dni: lista.filter(p => p.status === 'wyslany' && p.alarm_saldeo).map(p => `${p.nazwa} ${p.kwota} zł`),
     do_dyspozycji_w_miesiacu: s.doDyspozycji,
   };
 }
