@@ -68,10 +68,10 @@
   .kafel small { color:var(--szary); font-size:12px; }
   .kafel.duzy { grid-column:1/-1; background:var(--granat); border:0; }
   .kafel.duzy b { color:#fff; font-size:26px; } .kafel.duzy small { color:#d9dbff; }
-  .poz { display:flex; gap:8px; align-items:flex-start; padding:9px 0; border-bottom:1px solid #f2ebe8; }
-  .poz .opis { flex:1; min-width:0; } .poz .kw { font-weight:700; white-space:nowrap; }
-  .poz .st { font-size:12px; border-radius:999px; padding:2px 8px; display:inline-block; margin-top:3px; }
-  .poz button { border:0; border-radius:999px; padding:6px 10px; font-family:inherit; font-size:12px; background:#f1eff9; color:var(--granat); margin-top:4px; }
+  .fpoz { display:flex; gap:8px; align-items:flex-start; padding:9px 0; border-bottom:1px solid #f2ebe8; }
+  .fpoz .opis { flex:1; min-width:0; } .fpoz .kw { font-weight:700; white-space:nowrap; }
+  .fpoz .st { font-size:12px; border-radius:999px; padding:2px 8px; display:inline-block; margin-top:3px; }
+  .fpoz button { border:0; border-radius:999px; padding:6px 10px; font-family:inherit; font-size:12px; background:#f1eff9; color:var(--granat); margin-top:4px; }
   table.rok { width:100%; border-collapse:collapse; font-size:13px; } table.rok td, table.rok th { padding:5px 4px; text-align:right; border-bottom:1px solid #f2ebe8; } table.rok td:first-child, table.rok th:first-child { text-align:left; }
   .dyzur-dzis { margin:-2px 0 10px; padding:8px 12px; border-radius:12px; background:#f6eef0; color:var(--granat); font-size:15px; }
   .kal { display:grid; grid-template-columns:repeat(7,1fr); gap:4px; }
@@ -289,7 +289,7 @@
     </div>
     <div class="karta">
       <h3>Na telefonie</h3>
-      <p class="info" style="text-align:center">Wersja 12.12</p>
+      <p class="info" style="text-align:center">Wersja 14.12</p>
       <button class="glowny jasny" id="btnTour" style="margin-bottom:8px">Pokaż wprowadzenie do aplikacji</button>
       <button class="glowny" id="btnIkona">Dodaj ikonę Asystentki KRAMM na pulpit</button>
       <p class="info" id="ikonaInfo"></p>
@@ -696,7 +696,7 @@ async function ladujFinanse(m) {
     const wiersz = p => { const st = ST_FIN[p.status] || ST_FIN.do_zaplaty, zal = p.typ === 'wydatek' && p.status === 'do_zaplaty' && p.termin < dzis;
       const akcje = p.typ === 'wydatek' ? (p.status === 'do_zaplaty' ? `<button data-fst="wyslany" data-fid="${esc(p.id)}">Wysłany</button>` : `<button data-fst="potwierdzony" data-fid="${esc(p.id)}">Potwierdź na koncie</button> <button data-fst="do_zaplaty" data-fid="${esc(p.id)}" style="background:#f6eef0;color:#7a7385">Cofnij</button>`)
         : (p.status === 'wplynelo' ? `<button data-fst="oczekiwane" data-fid="${esc(p.id)}" style="background:#f6eef0;color:#7a7385">Cofnij</button>` : `<button data-fst="wplynelo" data-fid="${esc(p.id)}">Wpłynęło</button>`);
-      return `<div class="poz"><div class="opis"><div>${esc(p.nazwa)}</div><small style="color:${zal ? '#b0544a' : 'var(--szary)'}">${esc(p.kategoria)} · ${esc(nazwaDnia(p.termin))}${zal ? ' · po terminie' : ''}</small><br><span class="st" style="background:${st[0]};color:${st[1]}">${st[2]}</span><br>${akcje}${p.zrodlo === 'reczne' ? ` <button data-fusun="${esc(p.id)}" style="background:none;color:#b0544a">Usuń</button>` : ''}</div><div class="kw">${zl(p.kwota)}</div></div>`; };
+      return `<div class="fpoz"><div class="opis"><div>${esc(p.nazwa)}</div><small style="color:${zal ? '#b0544a' : 'var(--szary)'}">${esc(p.kategoria)} · ${esc(nazwaDnia(p.termin))}${zal ? ' · po terminie' : ''}</small><br><span class="st" style="background:${st[0]};color:${st[1]}">${st[2]}</span><br>${akcje}${p.zrodlo === 'reczne' ? ` <button data-fusun="${esc(p.id)}" style="background:none;color:#b0544a">Usuń</button>` : ''}</div><div class="kw">${zl(p.kwota)}</div></div>`; };
     $('#finWydatki').innerHTML = wyd.length ? wyd.map(wiersz).join('') : '<div class="pusto">Wszystko zapłacone.</div>';
     $('#finWplywy').innerHTML = wpl.length ? wpl.map(wiersz).join('') : '<div class="pusto">Brak wpływów w tym miesiącu.</div>';
     document.querySelectorAll('[data-fst]').forEach(b => b.onclick = async () => { b.disabled = true; try { await api('fin_status', { id: b.dataset.fid, status: b.dataset.fst }); ladujFinanse(); } catch (e) { alertFin(e.message); b.disabled = false; } });
@@ -716,7 +716,7 @@ $('#btnFinDodaj').onclick = async () => {
 async function ladujStale() {
   try { const r = await api('fin_stale'); const ak = r.stale.filter(x => x.aktywny !== false);
     $('#finSumaStale').textContent = ak.length ? `· ${zl(ak.reduce((a, x) => a + (+x.kwota || 0), 0))} / mies.` : '';
-    $('#finStale').innerHTML = ak.length ? ak.map(x => `<div class="poz"><div class="opis">${esc(x.nazwa)}<br><small style="color:var(--szary)">co miesiąc, ${esc(x.dzien)}. dnia</small></div><div class="kw">${zl(x.kwota)}</div><button data-susun="${esc(x.id)}" style="background:none;color:#b0544a">Usuń</button></div>`).join('') : '<div class="pusto">Dodaj stałe opłaty - co miesiąc same trafią do listy „Do zapłaty”.</div>';
+    $('#finStale').innerHTML = ak.length ? ak.map(x => `<div class="fpoz"><div class="opis">${esc(x.nazwa)}<br><small style="color:var(--szary)">co miesiąc, ${esc(x.dzien)}. dnia</small></div><div class="kw">${zl(x.kwota)}</div><button data-susun="${esc(x.id)}" style="background:none;color:#b0544a">Usuń</button></div>`).join('') : '<div class="pusto">Dodaj stałe opłaty - co miesiąc same trafią do listy „Do zapłaty”.</div>';
     document.querySelectorAll('[data-susun]').forEach(b => b.onclick = async () => { await api('fin_stale_usun', { id: b.dataset.susun }).catch(() => {}); ladujStale(); });
   } catch (e) {}
 }
