@@ -167,7 +167,8 @@
       <div style="display:flex;gap:8px;margin-top:10px"><input type="text" id="noweZadanie" placeholder="Dopisz zadanie"><button class="jasny" style="flex:none;padding:0 16px;border-radius:14px" id="btnDodajZadanie">Dodaj</button></div>
     </div>
     <div class="karta ukryty" id="kartaZysk">
-      <h3 style="margin-top:0">Zysk dla Dominiki<small>15. i ostatniego dnia miesiąca</small></h3>
+      <h3 style="margin-top:0">Przychód z najmu dla Dominiki<small>15. i ostatniego dnia miesiąca</small></h3>
+      <p class="info" style="margin:0 0 8px">Pełne miesiące Asystentka co rano sama pobiera z arkusza „Zestawienia NAJMY”. Tu wpisujesz tylko bieżący przychód w połowie i na koniec miesiąca.</p>
       <div style="display:flex;gap:8px"><input type="text" id="zyskDlugi" inputmode="decimal" placeholder="Najem długi, zł" style="flex:1"><input type="text" id="zyskKrotki" inputmode="decimal" placeholder="Najem krótki, zł" style="flex:1"></div>
       <button class="glowny" id="btnZysk" style="margin-top:8px">Wyślij Dominice</button>
       <div id="zyskStatus" style="text-align:center;font-size:14px;margin-top:6px;min-height:18px"></div>
@@ -289,7 +290,7 @@
     </div>
     <div class="karta">
       <h3>Na telefonie</h3>
-      <p class="info" style="text-align:center">Wersja 14.12 c</p>
+      <p class="info" style="text-align:center">Wersja 14.12 d</p>
       <button class="glowny jasny" id="btnTour" style="margin-bottom:8px">Pokaż wprowadzenie do aplikacji</button>
       <button class="glowny" id="btnIkona">Dodaj ikonę Asystentki KRAMM na pulpit</button>
       <p class="info" id="ikonaInfo"></p>
@@ -400,7 +401,8 @@
         <button class="glowny" id="btnSaldeoPolacz">Połącz z Saldeo</button></div>
       <div id="saldeoAkcje" class="ukryty" style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap"><button class="glowny jasny" id="btnSaldeoSync" style="flex:1">Sprawdź wyciągi teraz</button><button id="btnSaldeoOdlacz" style="background:none;border:none;color:#b0544a">Odłącz</button></div>
       <div id="saldeoKom" style="text-align:center;font-size:14px;margin-top:6px;min-height:18px"></div></details></div>
-    <div class="karta"><h3 style="margin-top:0">Rok <span id="finRokNr"></span></h3><div id="finRok" style="overflow-x:auto"><div class="pusto">Ładuję...</div></div></div>
+    <div class="karta"><h3 style="margin-top:0">Rok <span id="finRokNr"></span></h3><div id="finRok" style="overflow-x:auto"><div class="pusto">Ładuję...</div></div>
+      <button class="glowny jasny" id="btnNajmy" style="margin-top:10px">Pobierz najem z arkusza NAJMY</button><div id="najmyKom" style="text-align:center;font-size:14px;margin-top:6px;min-height:18px"></div></div>
   </section>
   <nav class="dolny-pasek ukryty" id="dolnyPasek"><button type="button" class="akt" data-ekran="#ekranGlowny"><span>🎙️</span>Asystentka</button><button type="button" data-ekran="#ekranFinanse"><span>📊</span>Finanse</button></nav>
 </main>
@@ -707,7 +709,7 @@ async function ladujFinanse(m) {
     $('#finKafle').innerHTML = `<div class="kafel duzy"><small>Do dyspozycji w miesiącu</small><b>${zl(s.doDyspozycji)}</b><small>wpływy ${zl(s.wplywy + s.wplywyOczekiwane)} - wydatki ${zl(s.wydatki)}</small></div>
       <div class="kafel"><small>Wpłynęło</small><b>${zl(s.wplywy)}</b><small>oczekiwane ${zl(s.wplywyOczekiwane)}</small></div>
       <div class="kafel"><small>Do zapłaty</small><b>${zl(s.doZaplaty)}</b><small>zapłacone ${zl(s.zaplacone)}</small></div>
-      <div class="kafel"><small>Zysk biura (najem)</small><b>${zl(s.zysk)}</b><small>od Magdy</small></div>
+      <div class="kafel"><small>Przychód z najmu</small><b>${zl(s.zysk)}</b><small>długi + krótki</small></div>
       <div class="kafel"><small>Koszty stałe</small><b>${zl(s.stale)}</b><small>pracownicy ${zl(s.pracownicy)}</small></div>
       <div class="kafel" style="grid-column:1/-1"><small>Na koncie teraz (wpłynęło - zapłacone)</small><b>${zl(s.naKoncieTeraz)}</b></div>`;
     const dzis = dzisISO();
@@ -799,9 +801,14 @@ $('#btnSaldeoOdlacz').onclick = async () => { try { rysujSaldeo(await api('salde
 async function ladujRok() {
   const rok = (finM || dzisISO()).slice(0, 4); $('#finRokNr').textContent = rok;
   try { const r = await api('fin_rok', { rok });
-    $('#finRok').innerHTML = r.miesiace.length ? `<table class="rok"><tr><th>Miesiąc</th><th>Wpływy</th><th>Wydatki</th><th>Wynik</th></tr>${r.miesiace.map(m => `<tr><td>${MIES[+m.miesiac.slice(5) - 1]}</td><td>${zl(m.wplywy + m.wplywyOczekiwane)}</td><td>${zl(m.wydatki)}</td><td style="color:${m.doDyspozycji < 0 ? '#b0544a' : '#1f7a45'};font-weight:700">${zl(m.doDyspozycji)}</td></tr>`).join('')}<tr><th>Razem</th><th>${zl(r.razem.wplywy + r.razem.wplywyOczekiwane)}</th><th>${zl(r.razem.wydatki)}</th><th>${zl(r.razem.doDyspozycji)}</th></tr></table>` : '<div class="pusto">Brak danych w tym roku.</div>';
+    $('#finRok').innerHTML = r.miesiace.length ? `<table class="rok"><tr><th>Miesiąc</th><th>Wpływy</th><th>Wydatki</th><th>Wynik</th><th>Dział najmu</th></tr>${r.miesiace.map(m => `<tr><td>${MIES[+m.miesiac.slice(5) - 1]}</td><td>${zl(m.wplywy + m.wplywyOczekiwane)}</td><td>${zl(m.wydatki)}</td><td style="color:${m.doDyspozycji < 0 ? '#b0544a' : '#1f7a45'};font-weight:700">${zl(m.doDyspozycji)}</td><td style="color:${m.dzialNajmu && m.dzialNajmu.zysk < 0 ? '#b0544a' : 'inherit'}">${m.dzialNajmu ? zl(m.dzialNajmu.zysk) : '-'}</td></tr>`).join('')}<tr><th>Razem</th><th>${zl(r.razem.wplywy + r.razem.wplywyOczekiwane)}</th><th>${zl(r.razem.wydatki)}</th><th>${zl(r.razem.doDyspozycji)}</th><th>${zl(r.miesiace.reduce((x, m) => x + (m.dzialNajmu ? m.dzialNajmu.zysk : 0), 0))}</th></tr></table><p class="info" style="margin:6px 0 0">„Dział najmu” = przychód z najmu minus pensje i koszty działu (z arkusza NAJMY). Pokazuje, czy dział na siebie zarabia - nie wchodzi drugi raz do wyniku.</p>` : '<div class="pusto">Brak danych w tym roku.</div>';
   } catch (e) {}
 }
+$('#btnNajmy').onclick = async () => {
+  const b = $('#btnNajmy'); b.disabled = true; $('#najmyKom').textContent = 'Pobieram z arkusza...';
+  try { const r = await api('najmy_import'); $('#najmyKom').innerHTML = `<span style="color:#3c9a5f">✓ Pobrane miesiące: ${r.miesiace.length}</span>`; ladujFinanse(); }
+  catch (e) { $('#najmyKom').innerHTML = `<span style="color:#b0544a">${esc(e.message)}</span>`; } finally { b.disabled = false; }
+};
 $('#finWstecz').onclick = () => ladujFinanse(mPlus(finM, -1));
 $('#finDalej').onclick = () => ladujFinanse(mPlus(finM, 1));
 // Magda: zysk dla Dominiki

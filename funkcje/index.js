@@ -17,6 +17,7 @@ const dyzury = require('./dyzury');
 const finanse = require('./finanse');
 const saldeo = require('./saldeo');
 const trello = require('./trello');
+const najmy = require('./najmy');
 const czujka = require('./czujka');
 
 admin.initializeApp();
@@ -155,7 +156,7 @@ async function zrobBrief(email) {
   const ostatni = czas.dodajDni(dzis, 1).slice(8, 10) === '01';
   if (finanse.czyPodajeZysk(email) && (dzis.slice(8, 10) === '15' || ostatni)) {
     const zRef = ref.collection('zadania').doc(`zysk-${dzis}`);
-    if (!(await zRef.get()).exists) await zRef.set({ dzien: dzis, tekst: 'Podaj Dominice zysk biura: najem długi i krótki (karta „Zysk dla Dominiki”)', zrobione: false, utworzono: Date.now(), od: 'Asystentka' });
+    if (!(await zRef.get()).exists) await zRef.set({ dzien: dzis, tekst: 'Podaj Dominice przychód biura z najmu: długi i krótki (karta „Przychód z najmu dla Dominiki”)', zrobione: false, utworzono: Date.now(), od: 'Asystentka' });
   }
   await zalegle(email);
   const [zd, zj, zz] = await Promise.all([zadaniaDnia(email, dzis), zadaniaDnia(email, czas.dodajDni(dzis, 1)), []]).catch(() => [[], [], []]);
@@ -404,18 +405,22 @@ exports.api = onRequest({ region: REGION, secrets: SEKRETY, cors: [/^https:\/\/m
         } catch (e) { return res.status(400).json({ blad: e.message }); }
         return res.json(await trello.stan(db));
       }
+      case 'najmy_import': {
+        if (!finanse.czyFinanse(email) && !finanse.czyPodajeZysk(email)) return res.status(403).json({ blad: 'Brak uprawnień' });
+        try { return res.json(await importujNajmy()); } catch (e) { return res.status(400).json({ blad: e.message }); }
+      }
       case 'zysk_podaj': {   // Magda: zysk biura z najmu długiego i krótkiego - do tabelki Dominiki
         if (!finanse.czyPodajeZysk(email) && !finanse.czyFinanse(email)) return res.status(403).json({ blad: 'Brak uprawnień' });
         const dzis = czas.dzien(), okres = +dzis.slice(8, 10) <= 15 ? `1-15.${dzis.slice(5, 7)}` : `16-${new Date(Date.UTC(+dzis.slice(0, 4), +dzis.slice(5, 7), 0)).getUTCDate()}.${dzis.slice(5, 7)}`;
-        const wpisy = [['dlugi', 'Zysk - najem długi', 'Zysk biura - najem długi'], ['krotki', 'Zysk - najem krótki', 'Zysk biura - najem krótki']];
+        const wpisy = [['dlugi', 'Przychód - najem długi', 'Przychód biura - najem długi'], ['krotki', 'Przychód - najem krótki', 'Przychód biura - najem krótki']];
         const dodane = [];
         for (const [pole, kat, nazwa] of wpisy) {
           const k = finanse.kwota(body[pole]); if (!(k > 0)) continue;
           await finanse.col(db).doc(`zysk-${pole}-${dzis.slice(0, 7)}-${+dzis.slice(8, 10) <= 15 ? 'a' : 'b'}`).set({ miesiac: dzis.slice(0, 7), typ: 'wplyw', kategoria: kat, nazwa: `${nazwa} (${okres})`, kwota: k, termin: dzis, status: 'wplynelo', zrodlo: 'magda', kto: a.nazwa || a.imie || email, czas: Date.now() });
-          dodane.push(`${nazwa.replace('Zysk biura - ', '')}: ${k} zł`);
+          dodane.push(`${nazwa.replace('Przychód biura - ', '')}: ${k} zł`);
         }
         if (!dodane.length) return res.status(400).json({ blad: 'Wpisz co najmniej jedną kwotę' });
-        await wyslijPush('dominika@kramm.pl', { tytul: 'Zysk biura od Magdy', tresc: dodane.join(', ') + ` (${okres})`, url: './?finanse=1', tag: 'zysk-' + dzis }).catch(() => {});
+        await wyslijPush('dominika@kramm.pl', { tytul: 'Przychód z najmu od Magdy', tresc: dodane.join(', ') + ` (${okres})`, url: './?finanse=1', tag: 'zysk-' + dzis }).catch(() => {});
         const zRef = ref.collection('zadania').doc(`zysk-${dzis}`); if ((await zRef.get()).exists) await zRef.update({ zrobione: true });
         return res.json({ ok: true, dodane });
       }
@@ -676,6 +681,16 @@ exports.saldeoSync = onSchedule({ region: REGION, schedule: '7 8-19 * * 1-5', ti
   const powiadom = async (tytul, tresc) => { for (const e of finanse.FINANSE) await wyslijPush(e, { tytul, tresc: tresc || 'Szczegóły w zakładce Finanse', url: './?finanse=1', tag: 'saldeo-' + Date.now() }).catch(() => {}); };
   try { await saldeo.synchronizuj(db, finanse.col, powiadom, m => finanse.pozycje(db, m)); } catch (e) { logger.warn('saldeo', e.message); }
   try { await saldeo.alarmNiepotwierdzonych(db, finanse.col, powiadom); } catch (e) { logger.warn('saldeo alarm', e.message); }
+});
+
+// ---------- import z arkusza „Zestawienia NAJMY” (konto Magdy, tylko odczyt) ----------
+async function importujNajmy() {
+  const a = (await db.collection('agentki').doc(finanse.PODAJE_ZYSK[0]).get()).data();
+  if (!a || !a.refresh) throw new Error('Magda musi być zalogowana w Asystentce');
+  return najmy.importuj(db, g.klient(await g.tokenDostepu(a, GOOGLE_CLIENT_SECRET.value().trim())), finanse.col);
+}
+exports.najmySync = onSchedule({ region: REGION, schedule: '23 6 * * *', timeZone: czas.STREFA, secrets: SEKRETY, timeoutSeconds: 120 }, async () => {
+  try { await importujNajmy(); } catch (e) { logger.warn('najmy', e.message); }
 });
 
 // ---------- Trello: co 15 minut w dni robocze 7-20 (nowe karty i zrobione) ----------

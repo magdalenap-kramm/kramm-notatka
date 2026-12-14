@@ -8,7 +8,7 @@ const czyFinanse = e => FINANSE.includes(String(e || '').toLowerCase());
 const czyPodajeZysk = e => PODAJE_ZYSK.includes(String(e || '').toLowerCase());
 
 const KATEGORIE_WYDATKOW = ['Koszty stałe', 'Pracownicy i zlecenia', 'Faktury', 'Właściciele - krótki najem', 'Podatki i ZUS', 'Inne'];
-const KATEGORIE_WPLYWOW = ['Zysk - najem długi', 'Zysk - najem krótki', 'Sprzedaż / pośrednictwo', 'Od dziewczyn', 'Inne'];
+const KATEGORIE_WPLYWOW = ['Przychód - najem długi', 'Przychód - najem krótki', 'Sprzedaż / pośrednictwo', 'Od dziewczyn', 'Inne'];
 
 const miesiacZ = d => String(d).slice(0, 7);
 const kwota = v => Math.round(Number(String(v ?? '').replace(/\s/g, '').replace(',', '.')) * 100) / 100;
@@ -40,7 +40,7 @@ function podsumuj(lista) {
     const k = kwota(p.kwota) || 0;
     if (p.typ === 'wplyw') {
       if (p.status === 'wplynelo') s.wplywy += k; else s.wplywyOczekiwane += k;
-      if (/^Zysk/.test(p.kategoria)) s.zysk += k;
+      if (/najem/.test(p.kategoria)) s.zysk += k;   // przychód z najmu (długi + krótki)
     } else {
       s.wydatki += k;
       if (p.status === 'potwierdzony' || p.status === 'wyslany') s.zaplacone += k; else s.doZaplaty += k;
@@ -59,7 +59,8 @@ async function rok(db, r) {
   const q = await col(db).where('miesiac', '>=', `${r}-01`).where('miesiac', '<=', `${r}-12`).get();
   const wg = {};
   for (const x of q.docs) { const p = x.data(); (wg[p.miesiac] = wg[p.miesiac] || []).push(p); }
-  const miesiace = Object.keys(wg).sort().map(m => ({ miesiac: m, ...podsumuj(wg[m]) }));
+  const dzial = {}; (await db.collection('finanse_dzial').get()).docs.filter(x => x.id.startsWith(r + '-')).forEach(x => { dzial[x.id] = x.data().dzialNajmu; });
+  const miesiace = [...new Set([...Object.keys(wg), ...Object.keys(dzial)])].sort().map(m => ({ miesiac: m, ...podsumuj(wg[m] || []), dzialNajmu: dzial[m] || null }));
   return { miesiace, razem: podsumuj(q.docs.map(x => x.data())) };
 }
 
@@ -79,4 +80,4 @@ async function doBriefu(db) {
   };
 }
 
-module.exports = { FINANSE, czyFinanse, czyPodajeZysk, KATEGORIE_WYDATKOW, KATEGORIE_WPLYWOW, pozycje, podsumuj, rok, doBriefu, kwota, miesiacZ, col };
+module.exports = { PODAJE_ZYSK, FINANSE, czyFinanse, czyPodajeZysk, KATEGORIE_WYDATKOW, KATEGORIE_WPLYWOW, pozycje, podsumuj, rok, doBriefu, kwota, miesiacZ, col };
