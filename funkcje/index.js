@@ -18,6 +18,7 @@ const finanse = require('./finanse');
 const saldeo = require('./saldeo');
 const trello = require('./trello');
 const najmy = require('./najmy');
+const bank = require('./bank');
 const czujka = require('./czujka');
 
 admin.initializeApp();
@@ -375,6 +376,25 @@ exports.api = onRequest({ region: REGION, secrets: SEKRETY, cors: [/^https:\/\/m
         if (body.akcja === 'fin_stale_usun') { await db.collection('finanse_stale').doc(String(body.id || '-')).set({ aktywny: false }, { merge: true }); return res.json({ ok: true }); }
         return res.status(400).json({ blad: 'Nieznana akcja' });
       }
+      case 'wyciag_stan': case 'wyciag_wgraj': case 'fin_przejrzyj': {
+        if (!finanse.czyFinanse(email)) return res.status(403).json({ blad: 'Brak dostępu do finansów' });
+        if (body.akcja === 'wyciag_stan') { const przej = (await finanse.col(db).where('status', '==', 'do_przejrzenia').get()).docs.map(x => ({ id: x.id, ...x.data() })).sort((a, b) => (b.termin || '').localeCompare(a.termin || '')).slice(0, 60); return res.json({ ...((await bank.stan(db)) || {}), doPrzejrzenia: przej, kategorie: finanse.KATEGORIE_WPLYWOW }); }
+        if (body.akcja === 'fin_przejrzyj') {
+          const dRef = finanse.col(db).doc(String(body.id || '-')); const p = (await dRef.get()).data();
+          if (!p || p.status !== 'do_przejrzenia') return res.status(404).json({ blad: 'Nie ma takiej pozycji' });
+          if (body.pomin) await dRef.update({ status: 'pominiete', zmiana_pominiete: { kto: a.nazwa || a.imie || email, kiedy: Date.now() } });
+          else await dRef.update({ status: 'wplynelo', kategoria: finanse.KATEGORIE_WPLYWOW.includes(body.kategoria) ? body.kategoria : 'Inne', zmiana_wplynelo: { kto: a.nazwa || a.imie || email, kiedy: Date.now() } });
+          return res.json({ ok: true });
+        }
+        const tekst = String(body.tekst || '');
+        if (tekst.length > 3e6) return res.status(400).json({ blad: 'Plik jest za duży - pobierz krótszy okres' });
+        const ops = bank.parsuj(tekst);
+        if (!ops.length) return res.status(400).json({ blad: 'Nie widzę operacji w tym pliku. Pobierz z mBanku historię w formacie CSV albo MT940.' });
+        const w = await bank.dopasuj(db, finanse.col, ops, { zrodlo: 'mBank', wczytaj: m => finanse.pozycje(db, m) });
+        const alarmy = await bank.alarm(db, finanse.col, async (t, x) => { for (const e of finanse.FINANSE) await wyslijPush(e, { tytul: t, tresc: x, url: './?finanse=1', tag: 'alarm-' + Date.now() }).catch(() => {}); });
+        for (const e of finanse.FINANSE.filter(x => x !== email)) if (w.potwierdzone) await wyslijPush(e, { tytul: 'Wyciąg z mBanku wgrany', tresc: `Potwierdzone przelewy: ${w.potwierdzone}${w.info.length ? ' - ' + w.info.slice(0, 3).join(', ') : ''}`, url: './?finanse=1', tag: 'wyciag-' + Date.now() }).catch(() => {});
+        return res.json({ ...w, alarmy });
+      }
       case 'saldeo_stan': case 'saldeo_polacz': case 'saldeo_sync': case 'saldeo_firma': case 'saldeo_odlacz': {
         if (!finanse.czyFinanse(email)) return res.status(403).json({ blad: 'Brak dostępu do finansów' });
         try {
@@ -680,7 +700,7 @@ exports.czujka = onSchedule({ region: REGION, schedule: 'every 15 minutes', time
 exports.saldeoSync = onSchedule({ region: REGION, schedule: '7 8-19 * * 1-5', timeZone: czas.STREFA, secrets: SEKRETY, timeoutSeconds: 300, memory: '512MiB' }, async () => {
   const powiadom = async (tytul, tresc) => { for (const e of finanse.FINANSE) await wyslijPush(e, { tytul, tresc: tresc || 'Szczegóły w zakładce Finanse', url: './?finanse=1', tag: 'saldeo-' + Date.now() }).catch(() => {}); };
   try { await saldeo.synchronizuj(db, finanse.col, powiadom, m => finanse.pozycje(db, m)); } catch (e) { logger.warn('saldeo', e.message); }
-  try { await saldeo.alarmNiepotwierdzonych(db, finanse.col, powiadom); } catch (e) { logger.warn('saldeo alarm', e.message); }
+  try { await bank.alarm(db, finanse.col, powiadom); } catch (e) { logger.warn('saldeo alarm', e.message); }
 });
 
 // ---------- import z arkusza „Zestawienia NAJMY” (konto Magdy, tylko odczyt) ----------

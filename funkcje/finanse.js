@@ -38,6 +38,7 @@ function podsumuj(lista) {
   const s = { wplywy: 0, wplywyOczekiwane: 0, zysk: 0, wydatki: 0, zaplacone: 0, doZaplaty: 0, stale: 0, pracownicy: 0, kategorie: {} };
   for (const p of lista) {
     const k = kwota(p.kwota) || 0;
+    if (p.typ === 'wplyw' && ['do_przejrzenia', 'pominiete'].includes(p.status)) { if (p.status === 'do_przejrzenia') s.doPrzejrzenia = (s.doPrzejrzenia || 0) + 1; continue; }
     if (p.typ === 'wplyw') {
       if (p.status === 'wplynelo') s.wplywy += k; else s.wplywyOczekiwane += k;
       if (/najem/.test(p.kategoria)) s.zysk += k;   // przychód z najmu (długi + krótki)
@@ -75,7 +76,8 @@ async function doBriefu(db) {
     zalegle_platnosci: wydatki.filter(p => p.termin && p.termin < dzis).map(p => `${p.nazwa} ${p.kwota} zł (termin ${p.termin})`),
     w_ciagu_7_dni: wydatki.filter(p => p.termin > dzis && p.termin <= czas.dodajDni(dzis, 7)).map(p => `${p.nazwa} ${p.kwota} zł (${p.termin})`),
     przelewy_czekajace_na_potwierdzenie: lista.filter(p => p.status === 'wyslany').length,
-    przelewy_bez_potwierdzenia_w_saldeo_ponad_2_dni: lista.filter(p => p.status === 'wyslany' && p.alarm_saldeo).map(p => `${p.nazwa} ${p.kwota} zł`),
+    wplywy_z_wyciagu_do_przejrzenia: lista.filter(p => p.status === 'do_przejrzenia').length,
+    przelewy_bez_potwierdzenia_na_wyciagu: lista.filter(p => p.status === 'wyslany' && (p.alarm_wyciag || p.alarm_saldeo)).map(p => `${p.nazwa} ${p.kwota} zł`),
     do_dyspozycji_w_miesiacu: s.doDyspozycji,
   };
 }

@@ -73,28 +73,10 @@ async function synchronizuj(db, col, powiadom, wczytaj) {
   if (!kon || !kon.token) return { pominieto: 'brak połączenia' };
   try {
     const ops = await operacje(kon, kon.firma);
-    const uzyte = new Set(((await db.collection('ustawienia').doc('saldeo_uzyte').get()).data() || {}).klucze || []);
-    const odDaty = czas.dodajDni(czas.dzien(), -60);
-    const nowe = ops.filter(o => !uzyte.has(o.klucz) && o.data >= odDaty).sort((a, b) => a.data.localeCompare(b.data));
-    const miesiace = [...new Set(nowe.flatMap(o => [o.data.slice(0, 7), czas.dodajDni(o.data.slice(0, 7) + '-01', -1).slice(0, 7)]))];
-    const pozycje = [];
-    for (const m of miesiace) { if (wczytaj) await wczytaj(m); } for (const m of miesiace) (await col(db).where('miesiac', '==', m).get()).docs.forEach(x => pozycje.push({ ref: x.ref, ...x.data() }));
-    let potwierdzone = 0, wplywy = 0; const info = [];
-    for (const o of nowe) {
-      if (o.kier === 'wydatek') {
-        const p = pozycje.find(p => p.typ === 'wydatek' && ['wyslany', 'do_zaplaty'].includes(p.status) && Math.abs((+p.kwota || 0) - o.kwota) < 0.01 && (!p.termin || o.data >= czas.dodajDni(p.termin, -10)));
-        if (p) { await p.ref.update({ status: 'potwierdzony', zmiana_potwierdzony: { kto: 'Saldeo (wyciąg)', kiedy: Date.now() }, saldeo: o }); p.status = 'potwierdzony'; potwierdzone++; info.push(`✓ ${p.nazwa} ${o.kwota} zł`); uzyte.add(o.klucz); }
-      } else {
-        const p = pozycje.find(p => p.typ === 'wplyw' && p.status === 'oczekiwane' && Math.abs((+p.kwota || 0) - o.kwota) < 0.01);
-        if (p) { await p.ref.update({ status: 'wplynelo', zmiana_wplynelo: { kto: 'Saldeo (wyciąg)', kiedy: Date.now() }, saldeo: o }); p.status = 'wplynelo'; }
-        else await col(db).doc(`saldeo-${o.klucz}`).set({ miesiac: o.data.slice(0, 7), typ: 'wplyw', kategoria: 'Inne', nazwa: [o.kontrahent, o.opis].filter(Boolean).join(' - ').slice(0, 200) || 'Wpływ z wyciągu', kwota: o.kwota, termin: o.data, status: 'wplynelo', zrodlo: 'saldeo', czas: Date.now(), saldeo: o });
-        wplywy++; uzyte.add(o.klucz);
-      }
-    }
-    await db.collection('ustawienia').doc('saldeo_uzyte').set({ klucze: [...uzyte].slice(-3000) });
-    const wynik = { operacji: ops.length, potwierdzone, wplywy };
+    const w = await require('./bank').dopasuj(db, col, ops, { zrodlo: 'Saldeo', wczytaj });
+    const wynik = { operacji: w.operacji, potwierdzone: w.potwierdzone, wplywy: w.wplywy + w.doPrzejrzenia };
     await ref(db).update({ ostatnia: Date.now(), wynik, blad: null });
-    if (powiadom && (potwierdzone || wplywy)) await powiadom(`Saldeo: ${potwierdzone ? `potwierdzone przelewy: ${potwierdzone}` : ''}${potwierdzone && wplywy ? ', ' : ''}${wplywy ? `nowe wpływy: ${wplywy}` : ''}`, info.slice(0, 4).join(', '));
+    if (powiadom && (w.potwierdzone || w.doPrzejrzenia)) await powiadom('Wyciąg z Saldeo', `Potwierdzone przelewy: ${w.potwierdzone}, wpływy do przejrzenia: ${w.doPrzejrzenia}`);
     return wynik;
   } catch (e) {
     await ref(db).update({ ostatnia: Date.now(), blad: e.message.slice(0, 300) }).catch(() => {});
