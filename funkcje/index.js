@@ -20,6 +20,7 @@ const trello = require('./trello');
 const najmy = require('./najmy');
 const bank = require('./bank');
 const doradca = require('./doradca');
+const dziewczyny = require('./dziewczyny');
 const czujka = require('./czujka');
 
 admin.initializeApp();
@@ -340,7 +341,8 @@ exports.api = onRequest({ region: REGION, secrets: SEKRETY, cors: [/^https:\/\/m
         if (body.akcja === 'fin_miesiac') {
           const m = /^\d{4}-\d{2}$/.test(body.miesiac || '') ? body.miesiac : finanse.miesiacZ(czas.dzien());
           const lista = await finanse.pozycje(db, m);
-          return res.json({ miesiac: m, pozycje: lista, podsumowanie: finanse.podsumuj(lista), kategorie: { wydatek: finanse.KATEGORIE_WYDATKOW, wplyw: finanse.KATEGORIE_WPLYWOW } });
+          const wyc = (await db.collection('ustawienia').doc('wyciag').get()).data() || {};
+          return res.json({ miesiac: m, pozycje: lista, podsumowanie: finanse.podsumuj(lista), saldo: wyc.saldo || null, kategorie: { wydatek: finanse.KATEGORIE_WYDATKOW, wplyw: finanse.KATEGORIE_WPLYWOW } });
         }
         if (body.akcja === 'fin_rok') return res.json(await finanse.rok(db, /^\d{4}$/.test(String(body.rok)) ? String(body.rok) : czas.dzien().slice(0, 4)));
         if (body.akcja === 'fin_dodaj') {
@@ -377,6 +379,17 @@ exports.api = onRequest({ region: REGION, secrets: SEKRETY, cors: [/^https:\/\/m
         }
         if (body.akcja === 'fin_stale_usun') { await db.collection('finanse_stale').doc(String(body.id || '-')).set({ aktywny: false }, { merge: true }); return res.json({ ok: true }); }
         return res.status(400).json({ blad: 'Nieznana akcja' });
+      }
+      case 'fin_dziewczyny': {
+        if (!finanse.czyFinanse(email)) return res.status(403).json({ blad: 'Brak dostępu do finansów' });
+        const rok = /^\d{4}$/.test(String(body.rok)) ? String(body.rok) : czas.dzien().slice(0, 4);
+        const wyplaty = (await finanse.col(db).where('miesiac', '>=', `${rok}-01`).where('miesiac', '<=', `${rok}-12`).get()).docs.map(x => x.data()).filter(p => p.typ === 'wydatek' && p.kategoria === 'Pracownicy i zlecenia');
+        const sprobuj = async kto => { const x = (await db.collection('agentki').doc(kto).get()).data(); if (!x || !x.refresh) throw new Error('brak'); return dziewczyny.policz(g.klient(await g.tokenDostepu(x, GOOGLE_CLIENT_SECRET.value().trim())), rok, wyplaty); };
+        let lista = null, blad = null;
+        for (const kto of [email, 'dominika@kramm.pl', finanse.PODAJE_ZYSK[0]]) { try { lista = await sprobuj(kto); break; } catch (e) { blad = e.message; } }
+        if (!lista) return res.status(400).json({ blad: 'Nie udało się odczytać Tabeli Dziewczyny Kramm: ' + blad });
+        const dz = (await db.collection('finanse_dzial').get()).docs.filter(x => x.id.startsWith(rok)).reduce((a, x) => a + ((x.data().dzialNajmu || {}).zysk || 0), 0);
+        return res.json({ rok, lista, dzialNajmu: Math.round(dz) });
       }
       case 'doradca_stan': case 'doradca_zasady': case 'doradca_pytanie': {
         if (!finanse.czyFinanse(email)) return res.status(403).json({ blad: 'Brak dostępu do finansów' });

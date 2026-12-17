@@ -69,6 +69,14 @@
   .kafel b { display:block; font-size:19px; color:var(--granat); }
   .kafel small { color:var(--szary); font-size:12px; }
   .kafel.duzy { grid-column:1/-1; background:var(--granat); border:0; }
+  .hero { grid-column:1/-1; border-radius:18px; padding:16px 16px 14px; color:#fff; background:linear-gradient(135deg, var(--granat), var(--granat2)); box-shadow:0 8px 24px rgba(46,49,146,.22); }
+  .hero.minus { background:linear-gradient(135deg, #9c3f36, #c0645a); }
+  .hero small { display:block; opacity:.85; font-size:12.5px; letter-spacing:.04em; }
+  .hero .duza { font-size:34px; font-weight:700; line-height:1.15; margin:2px 0 6px; }
+  .hero .linia { display:flex; justify-content:space-between; font-size:14px; padding:3px 0; border-top:1px solid rgba(255,255,255,.18); }
+  .hero .linia b { font-weight:600; }
+  .hero .uwaga { margin-top:8px; background:rgba(255,255,255,.16); border-radius:10px; padding:8px 10px; font-size:14px; line-height:1.4; }
+  table.dz { width:100%; border-collapse:collapse; font-size:13.5px; } table.dz th, table.dz td { padding:6px 4px; text-align:right; border-bottom:1px solid #f0ecf4; } table.dz th:first-child, table.dz td:first-child { text-align:left; } table.dz th { color:var(--szary); font-weight:500; font-size:12px; white-space:nowrap; } table.dz td:not(:first-child) { white-space:nowrap; }
   .kafel.duzy b { color:#fff; font-size:26px; } .kafel.duzy small { color:#d9dbff; }
   .fpoz { display:flex; gap:8px; align-items:flex-start; padding:9px 0; border-bottom:1px solid #f2ebe8; }
   .fpoz .opis { flex:1; min-width:0; } .fpoz .kw { font-weight:700; white-space:nowrap; }
@@ -292,7 +300,7 @@
     </div>
     <div class="karta">
       <h3>Na telefonie</h3>
-      <p class="info" style="text-align:center">Wersja 17.12 c</p>
+      <p class="info" style="text-align:center">Wersja 17.12 d</p>
       <button class="glowny jasny" id="btnTour" style="margin-bottom:8px">Pokaż wprowadzenie do aplikacji</button>
       <button class="glowny" id="btnIkona">Dodaj ikonę Asystentki KRAMM na pulpit</button>
       <p class="info" id="ikonaInfo"></p>
@@ -425,6 +433,8 @@
         <button class="glowny" id="btnSaldeoPolacz">Połącz z Saldeo</button></div>
       <div id="saldeoAkcje" class="ukryty" style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap"><button class="glowny jasny" id="btnSaldeoSync" style="flex:1">Sprawdź wyciągi teraz</button><button id="btnSaldeoOdlacz" style="background:none;border:none;color:#b0544a">Odłącz</button></div>
       <div id="saldeoKom" style="text-align:center;font-size:14px;margin-top:6px;min-height:18px"></div></details></div>
+    <div class="karta" id="kartaDziewczyny"><details id="dzDet"><summary style="cursor:pointer"><b>Kto ile przynosi firmie</b> <small style="color:var(--szary)" id="dzRok"></small></summary>
+      <div id="dzTresc" style="margin-top:8px"><div class="pusto">Otwórz, żeby policzyć.</div></div></details></div>
     <div class="karta"><h3 style="margin-top:0">Rok <span id="finRokNr"></span></h3><div id="finRok" style="overflow-x:auto"><div class="pusto">Ładuję...</div></div>
       <button class="glowny jasny" id="btnNajmy" style="margin-top:10px">Pobierz najem z arkusza NAJMY</button><div id="najmyKom" style="text-align:center;font-size:14px;margin-top:6px;min-height:18px"></div></div>
   </section>
@@ -735,12 +745,27 @@ async function ladujFinanse(m) {
     const r = await api('fin_miesiac', { miesiac: finM }); if (r.miesiac !== finM) return;
     finKat = r.kategorie; rysujKategorie();
     const s = r.podsumowanie;
-    $('#finKafle').innerHTML = `<div class="kafel duzy"><small>Do dyspozycji w miesiącu</small><b>${zl(s.doDyspozycji)}</b><small>wpływy ${zl(s.wplywy + s.wplywyOczekiwane)} - wydatki ${zl(s.wydatki)}</small></div>
-      <div class="kafel"><small>Wpłynęło</small><b>${zl(s.wplywy)}</b><small>oczekiwane ${zl(s.wplywyOczekiwane)}</small></div>
-      <div class="kafel"><small>Do zapłaty</small><b>${zl(s.doZaplaty)}</b><small>zapłacone ${zl(s.zaplacone)}</small></div>
+    const biez = finM === dzisISO().slice(0, 7);
+    const niezapl = r.pozycje.filter(p => p.typ === 'wydatek' && p.status === 'do_zaplaty');
+    const sumaK = f => niezapl.filter(f).reduce((a, p) => a + (+p.kwota || 0), 0);
+    const pensje = sumaK(p => p.kategoria === 'Pracownicy i zlecenia'), stale = sumaK(p => p.kategoria === 'Koszty stałe'), inne = s.doZaplaty - pensje - stale;
+    const naKoncie = biez && r.saldo ? r.saldo.kwota : s.naKoncieTeraz;
+    const zostanie = Math.round((naKoncie - s.doZaplaty) * 100) / 100;
+    const poWplywach = Math.round((zostanie + s.wplywyOczekiwane) * 100) / 100;
+    const zrodloKonta = biez && r.saldo ? `stan konta z wyciągu (${r.saldo.data.slice(8, 10)}.${r.saldo.data.slice(5, 7)})` : 'wpłynęło minus zapłacone w tym miesiącu';
+    $('#finKafle').innerHTML = `<div class="hero${zostanie < 0 ? ' minus' : ''}">
+        <small>${zostanie < 0 ? 'BRAKUJE do opłacenia wszystkiego' : 'ZOSTANIE po opłaceniu wszystkiego'}</small>
+        <div class="duza">${zl(Math.abs(zostanie))}</div>
+        <div class="linia"><span>Na koncie</span><b>${zl(naKoncie)}</b></div>
+        <div class="linia"><span>Do zapłaty: pensje i zlecenia</span><b>${pensje > 0 ? '- ' + zl(pensje) : 'opłacone ✓'}</b></div>
+        <div class="linia"><span>Do zapłaty: koszty stałe</span><b>${stale > 0 ? '- ' + zl(stale) : 'opłacone ✓'}</b></div>
+        ${inne > 0.5 ? `<div class="linia"><span>Do zapłaty: pozostałe</span><b>- ${zl(inne)}</b></div>` : ''}
+        ${zostanie < 0 ? `<div class="uwaga">Brakuje <b>${zl(-zostanie)}</b>, żeby opłacić wszystkie koszty stałe i wypłaty dziewczyn. ${s.wplywyOczekiwane > 0 ? (poWplywach >= 0 ? `Oczekiwane wpływy (${zl(s.wplywyOczekiwane)}) to pokryją - zostanie ${zl(poWplywach)}, jeśli wpłyną na czas.` : `Nawet z oczekiwanymi wpływami (${zl(s.wplywyOczekiwane)}) zabraknie ${zl(-poWplywach)}.`) : 'Nie ma oczekiwanych wpływów, które by to pokryły.'}</div>` : (s.wplywyOczekiwane > 0 ? `<div class="uwaga">Jeszcze oczekiwane wpływy: ${zl(s.wplywyOczekiwane)} (razem ${zl(poWplywach)})</div>` : '')}
+        <small style="margin-top:8px;opacity:.7">Na koncie = ${esc(zrodloKonta)}</small></div>
+      <div class="kafel"><small>Wpłynęło w miesiącu</small><b>${zl(s.wplywy)}</b><small>oczekiwane ${zl(s.wplywyOczekiwane)}</small></div>
+      <div class="kafel"><small>Wydatki w miesiącu</small><b>${zl(s.wydatki)}</b><small>zapłacone ${zl(s.zaplacone)}</small></div>
       <div class="kafel"><small>Przychód z najmu</small><b>${zl(s.zysk)}</b><small>długi + krótki</small></div>
-      <div class="kafel"><small>Koszty stałe</small><b>${zl(s.stale)}</b><small>pracownicy ${zl(s.pracownicy)}</small></div>
-      <div class="kafel" style="grid-column:1/-1"><small>Na koncie teraz (wpłynęło - zapłacone)</small><b>${zl(s.naKoncieTeraz)}</b></div>`;
+      <div class="kafel"><small>Wynik miesiąca</small><b style="color:${s.doDyspozycji < 0 ? '#b0544a' : '#1f7a45'}">${zl(s.doDyspozycji)}</b><small>wpływy minus wydatki</small></div>`;
     const dzis = dzisISO();
     const wyd = r.pozycje.filter(p => p.typ === 'wydatek' && p.status !== 'potwierdzony'), wpl = r.pozycje.filter(p => p.typ === 'wplyw' && !['do_przejrzenia', 'pominiete'].includes(p.status));
     $('#finIleDoZ').textContent = wyd.length ? String(wyd.length) : '';
@@ -784,7 +809,8 @@ function demoApi(akcja, d) {
     { id: 'd5', typ: 'wplyw', kategoria: 'Prowizja sprzedaż', nazwa: 'Prowizja - przykładowa transakcja', kwota: 12000, termin: dz(10), status: 'oczekiwane' }];
   const pods = { wplywy: 19100, wplywyOczekiwane: 12000, zysk: 19100, wydatki: 11999, zaplacone: 4200, doZaplaty: 7799, stale: 7799, pracownicy: 4200, doDyspozycji: 19101, naKoncieTeraz: 14900 };
   const odp = {
-    fin_miesiac: { miesiac: m, pozycje: poz.map(p => ({ ...p, miesiac: m })), podsumowanie: pods, kategorie: { wydatek: ['Koszty stałe', 'Pracownicy i zlecenia', 'Inne'], wplyw: ['Przychód - najem długi', 'Przychód - najem krótki', 'Prowizja sprzedaż', 'Inne'] } },
+    fin_dziewczyny: { rok: m.slice(0, 4), dzialNajmu: 54421, lista: [{ imie: 'Przykład A', zrealizowane: 4, bezKwoty: 0, przychod: 48000, koszt: 21000, zysk: 27000, wToku: 6, potencjal: 62000 }, { imie: 'Przykład B', zrealizowane: 2, bezKwoty: 1, przychod: 9500, koszt: 12000, zysk: -2500, wToku: 3, potencjal: 15000 }] },
+    fin_miesiac: { miesiac: m, saldo: { kwota: 9000, data: dz(-1) }, pozycje: poz.map(p => ({ ...p, miesiac: m })), podsumowanie: pods, kategorie: { wydatek: ['Koszty stałe', 'Pracownicy i zlecenia', 'Inne'], wplyw: ['Przychód - najem długi', 'Przychód - najem krótki', 'Prowizja sprzedaż', 'Inne'] } },
     fin_rok: { rok: m.slice(0, 4), miesiace: [{ miesiac: m.slice(0, 4) + '-11', wplywy: 31000, wplywyOczekiwane: 0, wydatki: 24000, doDyspozycji: 7000, dzialNajmu: { zysk: 4389 } }, { miesiac: m, ...pods, dzialNajmu: null }], razem: { wplywy: 50100, wplywyOczekiwane: 12000, wydatki: 35999, doDyspozycji: 26101 } },
     fin_stale: { stale: [{ id: 's1', nazwa: 'Czynsz biuro', kwota: 6500, dzien: 10, kategoria: 'Koszty stałe' }, { id: 's2', nazwa: 'Otodom - abonament', kwota: 1299, dzien: 25, kategoria: 'Koszty stałe' }] },
     wyciag_stan: { ostatnia: Date.now() - 864e5, najnowszaData: dz(-1), kategorie: ['Przychód - najem długi', 'Inne'], doPrzejrzenia: [{ id: 'p1', nazwa: 'Przykładowy wpływ - czynsz od najemcy', kwota: 2500, termin: dz(-1) }] },
@@ -823,6 +849,19 @@ $('#btnZasady').onclick = async () => {
   try { await api('doradca_zasady', { zasady: { minimumMiesiecy: $('#zMin').value, poduszkaMiesiecy: $('#zPod').value, odkladajProcent: $('#zOdk').value, podatkiProcent: $('#zPodat').value, poduszkaOdlozone: $('#zOdl').value } }); $('#zasKom').innerHTML = '<span style="color:#3c9a5f">✓ Zapisane</span>'; ladujDoradce(); }
   catch (e) { $('#zasKom').innerHTML = `<span style="color:#b0544a">${esc(e.message)}</span>`; }
 };
+
+// ---------- kto ile przynosi (Tabela Dziewczyny Kramm + wypłaty) ----------
+let dzZaladowane = false;
+$('#dzDet').addEventListener('toggle', () => { if ($('#dzDet').open && !dzZaladowane) ladujDziewczyny(); });
+async function ladujDziewczyny() {
+  $('#dzTresc').innerHTML = '<div class="pusto">Liczę z Tabeli Dziewczyny Kramm... (kilka sekund)</div>';
+  try {
+    const r = await api('fin_dziewczyny', { rok: (finM || dzisISO()).slice(0, 4) }); dzZaladowane = true; $('#dzRok').textContent = '· ' + r.rok;
+    const k = v => v ? zl(v) : '-';
+    $('#dzTresc').innerHTML = r.lista.length ? `<div style="overflow-x:auto"><table class="dz"><tr><th>Osoba</th><th>Transakcje</th><th>Przychód</th><th>Wypłaty</th><th>Zysk</th><th>W toku</th></tr>${r.lista.map(o => `<tr><td>${esc(o.imie)}</td><td>${o.zrealizowane}${o.bezKwoty ? `<small style="color:var(--szary)"> (${o.bezKwoty} bez kwoty)</small>` : ''}</td><td>${k(o.przychod)}</td><td>${k(o.koszt)}</td><td style="font-weight:700;color:${o.zysk < 0 ? '#b0544a' : '#1f7a45'}">${zl(o.zysk)}</td><td>${o.wToku}${o.potencjal ? `<br><small style="color:var(--szary)">${zl(o.potencjal)}</small>` : ''}</td></tr>`).join('')}${r.dzialNajmu ? `<tr><td>Dział najmu</td><td>-</td><td colspan="2"><small style="color:var(--szary)">z arkusza NAJMY, po pensjach</small></td><td style="font-weight:700;color:${r.dzialNajmu < 0 ? '#b0544a' : '#1f7a45'}">${zl(r.dzialNajmu)}</td><td></td></tr>` : ''}</table></div>
+      <p class="info" style="margin:8px 0 0">Szacunek: przychód = cena × prowizja z umowy w Tabeli (transakcje „zrealizowane” w ${esc(r.rok)}, wg daty ostatniej zmiany). Wypłaty = pozycje „Pracownicy i zlecenia” w Finansach z imieniem w nazwie, np. „Wynagrodzenie Sonia”. „W toku” = liczba umów i możliwy przychód.</p>` : '<div class="pusto">Brak danych w Tabeli.</div>';
+  } catch (e) { $('#dzTresc').innerHTML = `<div class="pusto">${esc(e.message)}</div>`; }
+}
 
 // ---------- stan systemu (Magda) ----------
 async function ladujDiag() {
