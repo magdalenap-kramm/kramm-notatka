@@ -23,8 +23,12 @@ function parsujCSV(tekst) {
   const dziel = l => { const out = []; let cur = '', q = false; for (const ch of l) { if (ch === '"') q = !q; else if (ch === sep && !q) { out.push(cur); cur = ''; } else cur += ch; } out.push(cur); return out.map(x => x.trim().replace(/^#/, '')); };
   const iNag = linie.findIndex(l => /data/i.test(l) && /kwota/i.test(l));
   if (iNag < 0) return [];
+  let saldo = null;
+  const stopka = linie.find(l => /saldo ko[nń]cowe/i.test(l));
+  if (stopka) { const k = dziel(stopka).map(kwotaZ).filter(x => x !== null); if (k.length) saldo = { kwota: k[k.length - 1] }; }
   const nag = dziel(linie[iNag]).map(x => x.toLowerCase());
   const kol = (...re) => nag.findIndex(n => re.some(r => r.test(n)));
+  const cSal = kol(/saldo/);
   const cData = kol(/data operacji/, /data ksi/, /^data/), cKw = kol(/^kwota/), cOpis = kol(/opis/, /tytu/), cTyt = kol(/tytu/), cKon = kol(/nadawca|odbiorca|kontrahent/), cNr = kol(/numer konta|rachunek/);
   const ops = [];
   for (const l of linie.slice(iNag + 1)) {
@@ -33,7 +37,12 @@ function parsujCSV(tekst) {
     if (!data || k === null || k === 0) continue;
     const opis = [w[cOpis], cTyt >= 0 && cTyt !== cOpis ? w[cTyt] : ''].filter(Boolean).join(' - ').replace(/\s+/g, ' ').trim();
     ops.push({ data, kwota: Math.abs(k), kier: k < 0 ? 'wydatek' : 'wplyw', opis: opis.slice(0, 300), kontrahent: (cKon >= 0 ? w[cKon] : '').replace(/\s+/g, ' ').trim().slice(0, 120), konto: cNr >= 0 ? w[cNr] : '' });
+    const sal = cSal >= 0 ? kwotaZ(w[cSal]) : null;
+    if (sal !== null && (!saldo || !saldo.data || data > saldo.data) && !stopka) saldo = { kwota: sal, data };
   }
+  const daty = ops.map(o => o.data).sort();
+  if (saldo && !saldo.data) saldo.data = daty[daty.length - 1];
+  ops.saldo = saldo;
   return ops;
 }
 
@@ -46,12 +55,16 @@ function parsujMT940(tekst) {
     const opis = (opisM ? opisM[1] : '').replace(/\r?\n/g, '').replace(/~\d{2}|\?\d{2}/g, ' ').replace(/\s+/g, ' ').trim();
     ops.push({ data: `20${m[1]}-${m[2]}-${m[3]}`, kwota: kwotaZ(m[5]), kier: /D/.test(m[4]) && !/^R/.test(m[4]) ? 'wydatek' : 'wplyw', opis: opis.slice(0, 300), kontrahent: '' });
   }
+  const z = [...tekst.matchAll(/:62F:([CD])(\d{2})(\d{2})(\d{2})[A-Z]{3}([\d,]+)/g)].pop();
+  if (z) ops.saldo = { kwota: (z[1] === 'D' ? -1 : 1) * kwotaZ(z[5]), data: `20${z[2]}-${z[3]}-${z[4]}` };
   return ops;
 }
 
 function parsuj(tekst) {
-  const ops = /:61:\d{6}/.test(tekst) ? parsujMT940(tekst) : parsujCSV(tekst);
-  return ops.map(o => ({ ...o, klucz: kluczOp(o) }));
+  const surowe = /:61:\d{6}/.test(tekst) ? parsujMT940(tekst) : parsujCSV(tekst);
+  const ops = surowe.map(o => ({ ...o, klucz: kluczOp(o) }));
+  ops.saldo = surowe.saldo || null;
+  return ops;
 }
 
 async function dopasuj(db, col, ops, { zrodlo, wczytaj }) {
@@ -81,7 +94,9 @@ async function dopasuj(db, col, ops, { zrodlo, wczytaj }) {
   const najnowsza = ops.reduce((m, o) => (o.data > m ? o.data : m), '');
   const st = (await ref(db).get()).data() || {};
   const wynik = { operacji: ops.length, nowych: nowe.length, potwierdzone, wplywy, doPrzejrzenia, od: ops.reduce((m, o) => (!m || o.data < m ? o.data : m), ''), do: najnowsza };
-  await ref(db).set({ ostatnia: Date.now(), wynik, zrodlo, najnowszaData: najnowsza > (st.najnowszaData || '') ? najnowsza : (st.najnowszaData || najnowsza) }, { merge: true });
+  const zapis = { ostatnia: Date.now(), wynik, zrodlo, najnowszaData: najnowsza > (st.najnowszaData || '') ? najnowsza : (st.najnowszaData || najnowsza) };
+  if (ops.saldo && ops.saldo.data && (!st.saldo || ops.saldo.data >= (st.saldo.data || ''))) zapis.saldo = ops.saldo;
+  await ref(db).set(zapis, { merge: true });
   return { ...wynik, info };
 }
 

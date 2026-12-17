@@ -19,6 +19,7 @@ const saldeo = require('./saldeo');
 const trello = require('./trello');
 const najmy = require('./najmy');
 const bank = require('./bank');
+const doradca = require('./doradca');
 const czujka = require('./czujka');
 
 admin.initializeApp();
@@ -152,6 +153,7 @@ async function zrobBrief(email) {
   a.dyzurDzis = (await dyzury.dnia(db, dzis).catch(() => [])).map(o => o.imie);
   // finanse: Dominika i Ada dostają w briefie płatności i stan miesiąca
   if (finanse.czyFinanse(email)) a.finanse = await finanse.doBriefu(db).catch(e => { logger.warn('finanse brief', e.message); return null; });
+  if (finanse.czyFinanse(email) && a.finanse) { const d = await doradca.oblicz(db, finanse).catch(() => null); if (d) a.finanse.doradczyni = { status: d.status, bezpieczna_wyplata: d.bezpiecznaWyplata, stan_konta: d.saldo, rady: d.rady.slice(0, 2) }; }
   if (finanse.czyFinanse(email)) { const tr = await trello.doBriefu(db, email).catch(() => null); if (tr && a.finanse) a.finanse.trello = tr; else if (tr) a.finanse = { trello: tr }; }
   // Magda: 15. i ostatniego dnia miesiąca podaje Dominice zysk biura
   const ostatni = czas.dodajDni(dzis, 1).slice(8, 10) === '01';
@@ -375,6 +377,32 @@ exports.api = onRequest({ region: REGION, secrets: SEKRETY, cors: [/^https:\/\/m
         }
         if (body.akcja === 'fin_stale_usun') { await db.collection('finanse_stale').doc(String(body.id || '-')).set({ aktywny: false }, { merge: true }); return res.json({ ok: true }); }
         return res.status(400).json({ blad: 'Nieznana akcja' });
+      }
+      case 'doradca_stan': case 'doradca_zasady': case 'doradca_pytanie': {
+        if (!finanse.czyFinanse(email)) return res.status(403).json({ blad: 'Brak dostępu do finansów' });
+        if (body.akcja === 'doradca_zasady') await doradca.zapiszZasady(db, body.zasady || {});
+        if (body.akcja === 'doradca_pytanie') {
+          const t = String(body.tresc || '').trim(); if (!t) return res.status(400).json({ blad: 'Wpisz pytanie' });
+          return res.json(await doradca.pytanie(db, finanse, ANTHROPIC_API_KEY.value().trim(), t));
+        }
+        return res.json(await doradca.oblicz(db, finanse));
+      }
+      case 'fin_diagnoza': {
+        if (!czyAdminka(email) && !finanse.czyFinanse(email)) return res.status(403).json({ blad: 'Brak uprawnień' });
+        const u = async id => ((await db.collection('ustawienia').doc(id).get()).data()) || null;
+        const wyc = await u('wyciag'), sal = await u('saldeo'), tr = await u('trello'), nj = await u('najmy');
+        const m = czas.dzien().slice(0, 7);
+        const statusy = {}; (await finanse.col(db).where('miesiac', '==', m).get()).docs.forEach(x => { const d = x.data(); const k = `${d.typ}:${d.status}`; statusy[k] = (statusy[k] || 0) + 1; });
+        const doPrz = (await finanse.col(db).where('status', '==', 'do_przejrzenia').get()).size;
+        const alarmy = (await finanse.col(db).where('status', '==', 'wyslany').get()).docs.filter(x => x.data().alarm_wyciag || x.data().alarm_saldeo).length;
+        const zas = await u('finanse_zasady');
+        return res.json({
+          wyciag: wyc ? { ostatnia: wyc.ostatnia || null, najnowszaData: wyc.najnowszaData || null, zrodlo: wyc.zrodlo || null, saldoZnane: !!wyc.saldo, saldoData: wyc.saldo ? wyc.saldo.data : null, operacji: (wyc.wynik || {}).operacji || 0, nowych: (wyc.wynik || {}).nowych || 0, potwierdzone: (wyc.wynik || {}).potwierdzone || 0, doPrzejrzenia: (wyc.wynik || {}).doPrzejrzenia || 0 } : null,
+          najmy: nj ? { ostatnia: nj.ostatnia || null, blad: nj.blad || null, miesiecy: nj.miesiecy || 0 } : null,
+          trello: tr ? { polaczone: true, ostatnia: tr.ostatnia || null, blad: tr.blad || null } : { polaczone: false },
+          saldeo: sal ? { polaczone: true, blad: sal.blad || null } : { polaczone: false },
+          zasadyUstawione: !!zas, statusy, doPrzejrzenia: doPrz, alarmy, miesiac: m
+        });
       }
       case 'wyciag_stan': case 'wyciag_wgraj': case 'fin_przejrzyj': {
         if (!finanse.czyFinanse(email)) return res.status(403).json({ blad: 'Brak dostępu do finansów' });
@@ -706,8 +734,10 @@ exports.saldeoSync = onSchedule({ region: REGION, schedule: '7 8-19 * * 1-5', ti
 // ---------- import z arkusza „Zestawienia NAJMY” (konto Magdy, tylko odczyt) ----------
 async function importujNajmy() {
   const a = (await db.collection('agentki').doc(finanse.PODAJE_ZYSK[0]).get()).data();
-  if (!a || !a.refresh) throw new Error('Magda musi być zalogowana w Asystentce');
-  return najmy.importuj(db, g.klient(await g.tokenDostepu(a, GOOGLE_CLIENT_SECRET.value().trim())), finanse.col);
+  if (!a || !a.refresh) { await db.collection('ustawienia').doc('najmy').set({ ostatnia: Date.now(), blad: 'Magda musi być zalogowana w Asystentce' }, { merge: true }); throw new Error('Magda musi być zalogowana w Asystentce'); }
+  const st = db.collection('ustawienia').doc('najmy');
+  try { const w = await najmy.importuj(db, g.klient(await g.tokenDostepu(a, GOOGLE_CLIENT_SECRET.value().trim())), finanse.col); await st.set({ ostatnia: Date.now(), blad: null, miesiecy: w.miesiace.length }); return w; }
+  catch (e) { await st.set({ ostatnia: Date.now(), blad: String(e.message).slice(0, 200) }, { merge: true }); throw e; }
 }
 exports.najmySync = onSchedule({ region: REGION, schedule: '23 6 * * *', timeZone: czas.STREFA, secrets: SEKRETY, timeoutSeconds: 120 }, async () => {
   try { await importujNajmy(); } catch (e) { logger.warn('najmy', e.message); }

@@ -290,7 +290,7 @@
     </div>
     <div class="karta">
       <h3>Na telefonie</h3>
-      <p class="info" style="text-align:center">Wersja 17.12</p>
+      <p class="info" style="text-align:center">Wersja 17.12 b</p>
       <button class="glowny jasny" id="btnTour" style="margin-bottom:8px">Pokaż wprowadzenie do aplikacji</button>
       <button class="glowny" id="btnIkona">Dodaj ikonę Asystentki KRAMM na pulpit</button>
       <p class="info" id="ikonaInfo"></p>
@@ -366,8 +366,24 @@
 
   <!-- finanse (Dominika, Ada) -->
   <section id="ekranFinanse" class="ukryty">
+    <div class="karta ukryty" id="kartaDemo" style="background:#fff3d6;border:1px solid #e8c97a"><b>Tryb pokazowy</b><p class="info" style="margin:4px 0 0">Widzisz zakładkę Finanse tak jak Dominika i Ada, ale na przykładowych danych. Możesz klikać - nic się nie zapisuje.</p></div>
     <div class="dni" style="margin-top:6px"><button id="finWstecz" aria-label="Poprzedni miesiąc">‹</button><b id="finMiesiac" style="font-size:20px"></b><button id="finDalej" aria-label="Następny miesiąc">›</button></div>
     <div class="kafle" id="finKafle"></div>
+    <div class="karta ukryty" id="kartaDiag"><details id="diagDet"><summary style="cursor:pointer"><b>Stan systemu</b> <small id="diagKrotko" style="color:var(--szary)"></small></summary><div id="diagTresc" style="margin-top:8px;font-size:15px"></div><button class="glowny jasny" id="btnDiag" style="margin-top:8px">Odśwież</button></details></div>
+    <div class="karta" id="kartaDoradca"><h3 style="margin-top:0">Doradczyni finansowa</h3>
+      <div id="dorTresc"><div class="pusto">Liczę...</div></div>
+      <textarea id="dorPytanie" rows="2" placeholder="Zapytaj, np. Czy mogę w tym miesiącu wypłacić 15 000 zł? Czy stać nas na nowy laptop za 6000 zł?" style="width:100%;margin-top:10px;box-sizing:border-box"></textarea>
+      <button class="glowny" id="btnDorPytaj" style="margin-top:6px">Zapytaj</button>
+      <div id="dorOdp" style="margin-top:8px;font-size:15px;line-height:1.5"></div>
+      <details style="margin-top:10px"><summary style="cursor:pointer;font-size:14px;color:var(--szary)">Zasady bezpieczeństwa</summary>
+        <div style="display:grid;grid-template-columns:1fr 90px;gap:6px 8px;align-items:center;margin-top:8px;font-size:14px">
+          <label for="zMin">Minimum na koncie (ile miesięcy kosztów)</label><input id="zMin" inputmode="decimal">
+          <label for="zPod">Cel poduszki (ile miesięcy kosztów)</label><input id="zPod" inputmode="decimal">
+          <label for="zOdk">Odkładaj na poduszkę (% przychodu)</label><input id="zOdk" inputmode="decimal">
+          <label for="zPodat">Rezerwa na podatki (% przychodu, ustal z księgową)</label><input id="zPodat" inputmode="decimal">
+          <label for="zOdl">Ile jest już odłożone na poduszce (zł)</label><input id="zOdl" inputmode="decimal">
+        </div>
+        <button class="glowny jasny" id="btnZasady" style="margin-top:8px">Zapisz zasady</button><div id="zasKom" style="text-align:center;font-size:14px;margin-top:4px"></div></details></div>
     <div class="karta"><h3 style="margin-top:0">Do zapłaty<small id="finIleDoZ"></small></h3><div id="finWydatki"><div class="pusto">Ładuję...</div></div>
       <p class="info" style="margin:8px 0 0">„Wysłany” = przelew zlecony. Pozycja znika z listy dopiero po potwierdzeniu na koncie - robi to Asystentka sama po wgraniu wyciągu z mBanku (albo ręcznie „Potwierdź na koncie”).</p></div>
     <div class="karta" id="kartaWyciag"><h3 style="margin-top:0">Wyciąg z mBanku</h3>
@@ -472,6 +488,7 @@ function pokaz(id) { ['#ekranStart', '#ekranGlowny', '#ekranUst', '#ekranFinanse
 
 // ---------- serwer ----------
 async function api(akcja, dane = {}) {
+  if (FIN_DEMO && /^(fin_(?!diagnoza)|wyciag_|trello_|saldeo_|doradca_|najmy_)/.test(akcja)) return demoApi(akcja, dane);
   const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(sesja ? { Authorization: 'Bearer ' + sesja } : {}) }, body: JSON.stringify({ akcja, ...dane }) });
   const j = await r.json().catch(() => ({}));
   if (r.status === 401 && j.kod === 'polacz') { wymagaLogowania(j.blad); throw new Error(j.blad || 'Zaloguj się'); }
@@ -699,13 +716,17 @@ function przelaczEkran(id) {
 }
 document.querySelectorAll('#dolnyPasek button').forEach(b => b.onclick = () => przelaczEkran(b.dataset.ekran));
 function ustawPasek() {
-  const jest = !!(profil && profil.finanse);
+  FIN_DEMO = !!(profil && profil.adminka && !profil.finanse);
+  const jest = !!(profil && (profil.finanse || profil.adminka));
   $('#dolnyPasek').classList.toggle('ukryty', !jest); document.body.classList.toggle('z-paskiem', jest);
   $('#kartaZysk').classList.toggle('ukryty', !(profil && profil.podajeZysk));
   if (jest && /finanse=1/.test(location.search)) przelaczEkran('#ekranFinanse');
 }
 async function ladujFinanse(m) {
-  if (!profil || !profil.finanse) return;
+  if (!profil || !(profil.finanse || profil.adminka)) return;
+  $('#kartaDemo').classList.toggle('ukryty', !FIN_DEMO); $('#kartaDiag').classList.toggle('ukryty', !profil.adminka);
+  if (profil.adminka) ladujDiag();
+  ladujDoradce();
   finM = m || finM || dzisISO().slice(0, 7);
   $('#finMiesiac').textContent = `${MIES[+finM.slice(5) - 1]} ${finM.slice(0, 4)}`;
   try {
@@ -749,6 +770,76 @@ async function ladujStale() {
   } catch (e) {}
 }
 $('#btnStale').onclick = async () => { try { await api('fin_stale_zapisz', { nazwa: $('#staleNazwa').value, kwota: $('#staleKwota').value, dzien: $('#staleDzien').value }); $('#staleNazwa').value = $('#staleKwota').value = $('#staleDzien').value = ''; ladujFinanse(); } catch (e) { alertFin(e.message); } };
+// ---------- tryb pokazowy (Magda) ----------
+var FIN_DEMO = false;
+function demoApi(akcja, d) {
+  const m = (d && d.miesiac) || dzisISO().slice(0, 7), dz = n => { const x = new Date(); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+  const poz = [
+    { id: 'd1', typ: 'wydatek', kategoria: 'Koszty stałe', nazwa: 'Czynsz biuro', kwota: 6500, termin: dz(-2), status: 'do_zaplaty', zrodlo: 'stale' },
+    { id: 'd2', typ: 'wydatek', kategoria: 'Pracownicy i zlecenia', nazwa: 'Wynagrodzenie - przykład', kwota: 4200, termin: dz(3), status: 'wyslany' },
+    { id: 'd3', typ: 'wydatek', kategoria: 'Koszty stałe', nazwa: 'Otodom - abonament', kwota: 1299, termin: dz(8), status: 'do_zaplaty', zrodlo: 'stale' },
+    { id: 'd4', typ: 'wplyw', kategoria: 'Przychód - najem długi', nazwa: 'Przychód - najem długi', kwota: 19100, termin: dz(-5), status: 'wplynelo' },
+    { id: 'd5', typ: 'wplyw', kategoria: 'Prowizja sprzedaż', nazwa: 'Prowizja - przykładowa transakcja', kwota: 12000, termin: dz(10), status: 'oczekiwane' }];
+  const pods = { wplywy: 19100, wplywyOczekiwane: 12000, zysk: 19100, wydatki: 11999, zaplacone: 4200, doZaplaty: 7799, stale: 7799, pracownicy: 4200, doDyspozycji: 19101, naKoncieTeraz: 14900 };
+  const odp = {
+    fin_miesiac: { miesiac: m, pozycje: poz.map(p => ({ ...p, miesiac: m })), podsumowanie: pods, kategorie: { wydatek: ['Koszty stałe', 'Pracownicy i zlecenia', 'Inne'], wplyw: ['Przychód - najem długi', 'Przychód - najem krótki', 'Prowizja sprzedaż', 'Inne'] } },
+    fin_rok: { rok: m.slice(0, 4), miesiace: [{ miesiac: m.slice(0, 4) + '-11', wplywy: 31000, wplywyOczekiwane: 0, wydatki: 24000, doDyspozycji: 7000, dzialNajmu: { zysk: 4389 } }, { miesiac: m, ...pods, dzialNajmu: null }], razem: { wplywy: 50100, wplywyOczekiwane: 12000, wydatki: 35999, doDyspozycji: 26101 } },
+    fin_stale: { stale: [{ id: 's1', nazwa: 'Czynsz biuro', kwota: 6500, dzien: 10, kategoria: 'Koszty stałe' }, { id: 's2', nazwa: 'Otodom - abonament', kwota: 1299, dzien: 25, kategoria: 'Koszty stałe' }] },
+    wyciag_stan: { ostatnia: Date.now() - 864e5, najnowszaData: dz(-1), kategorie: ['Przychód - najem długi', 'Inne'], doPrzejrzenia: [{ id: 'p1', nazwa: 'Przykładowy wpływ - czynsz od najemcy', kwota: 2500, termin: dz(-1) }] },
+    saldeo_stan: { polaczone: false },
+    trello_stan: { polaczone: true, tablice: [{ id: 'b', nazwa: 'Biuro KRAMM' }], tablica: 'b' },
+    trello_karty: { ja: 'dominika@kramm.pl', listy: { dlaAdy: 'Od Dominiki dla Ady', dlaDominiki: 'Od Ady dla Dominiki' }, karty: { dlaDominiki: [{ id: 't1', nazwa: 'Podpisz umowę - przykład', termin: dz(2) }], dlaAdy: [{ id: 't2', nazwa: 'Opłać fakturę - przykład', termin: dz(-1), pilne: true }] } },
+    doradca_stan: { status: 'zolty', saldo: 42000, saldoData: dz(-1), kosztyMies: 18000, doZaplaty30: 7799, wyslaneNiepotw: 0, oczekiwane30: 12000, rezerwaPodatki: 0, minimum: 18000, celPoduszki: 54000, poduszka: 10000, brakPoduszki: 44000, naPoduszkeMies: 3100, poZobowiazaniach: 34201, wolne: 16201, bezpiecznaWyplata: 13101, zasady: { minimumMiesiecy: 1, poduszkaMiesiecy: 3, odkladajProcent: 10, podatkiProcent: 0, poduszkaOdlozone: 10000 }, rady: ['Możesz bezpiecznie wypłacić do 13 101 zł. Najpierw przelej 3100 zł na konto oszczędnościowe (poduszka: 10 000 z 54 000 zł).', 'Ustal z księgową, jaki procent przychodu odkładać na VAT i podatek dochodowy, i wpisz go w zasadach.'] },
+    doradca_pytanie: { odpowiedz: 'Tryb pokazowy: tutaj pojawi się odpowiedź doradczyni oparta na prawdziwych liczbach firmy.' }
+  };
+  if (akcja === 'doradca_zasady') return Promise.resolve(odp.doradca_stan);
+  return Promise.resolve(odp[akcja] || { ok: true, dodane: [], miesiace: [] });
+}
+
+// ---------- doradczyni finansowa ----------
+const KOL_DOR = { zielony: ['#e3f4e8', '#1f7a45', 'Bezpiecznie'], zolty: ['#fff3d6', '#9a6a00', 'Ostrożnie - budujemy poduszkę'], czerwony: ['#fbe3e3', '#b0544a', 'Uwaga - bez wypłat'], brak_danych: ['#f1eef6', '#7a7385', 'Brak stanu konta'] };
+async function ladujDoradce() {
+  try {
+    const d = await api('doradca_stan'); const k = KOL_DOR[d.status] || KOL_DOR.brak_danych;
+    const pas = d.celPoduszki > 0 ? Math.min(100, Math.round(d.poduszka / d.celPoduszki * 100)) : 0;
+    const w = (a, b) => `<div style="display:flex;justify-content:space-between;gap:8px;padding:3px 0"><span style="color:var(--szary)">${a}</span><b>${b}</b></div>`;
+    $('#dorTresc').innerHTML = `<div style="background:${k[0]};color:${k[1]};border-radius:12px;padding:10px 12px;margin-bottom:8px"><small>${k[2]}</small><div style="font-size:24px;font-weight:700">${d.bezpiecznaWyplata === null ? '-' : zl(d.bezpiecznaWyplata)}</div><small>można dziś bezpiecznie wypłacić</small></div>`
+      + w('Stan konta' + (d.saldoData ? ` (${esc(d.saldoData.slice(8, 10) + '.' + d.saldoData.slice(5, 7))})` : ''), d.saldo === null ? 'wgraj wyciąg' : zl(d.saldo))
+      + w('Płatności do 30 dni', zl(d.doZaplaty30 + d.wyslaneNiepotw)) + (d.rezerwaPodatki ? w('Rezerwa na podatki', zl(d.rezerwaPodatki)) : '')
+      + w(`Minimum na koncie (${d.zasady.minimumMiesiecy} mies. kosztów)`, zl(d.minimum)) + w('Koszty miesięczne (średnio)', zl(d.kosztyMies))
+      + `<div style="margin-top:6px;font-size:14px;color:var(--szary)">Poduszka: ${zl(d.poduszka)} z ${zl(d.celPoduszki)}</div><div style="height:8px;background:#eee;border-radius:4px;overflow:hidden"><div style="height:100%;width:${pas}%;background:#3c9a5f"></div></div>`
+      + `<ul style="margin:10px 0 0;padding-left:18px;font-size:15px;line-height:1.45">${d.rady.map(r => `<li>${esc(r)}</li>`).join('')}</ul>`;
+    const z = d.zasady; $('#zMin').value = z.minimumMiesiecy; $('#zPod').value = z.poduszkaMiesiecy; $('#zOdk').value = z.odkladajProcent; $('#zPodat').value = z.podatkiProcent; $('#zOdl').value = z.poduszkaOdlozone;
+  } catch (e) { $('#dorTresc').innerHTML = `<div class="pusto">${esc(e.message)}</div>`; }
+}
+$('#btnDorPytaj').onclick = async () => {
+  const b = $('#btnDorPytaj'), t = $('#dorPytanie').value.trim(); if (!t) return; b.disabled = true; $('#dorOdp').textContent = 'Liczę...';
+  try { const r = await api('doradca_pytanie', { tresc: t }); $('#dorOdp').innerHTML = esc(r.odpowiedz).replace(/\n/g, '<br>'); }
+  catch (e) { $('#dorOdp').innerHTML = `<span style="color:#b0544a">${esc(e.message)}</span>`; } finally { b.disabled = false; }
+};
+$('#btnZasady').onclick = async () => {
+  try { await api('doradca_zasady', { zasady: { minimumMiesiecy: $('#zMin').value, poduszkaMiesiecy: $('#zPod').value, odkladajProcent: $('#zOdk').value, podatkiProcent: $('#zPodat').value, poduszkaOdlozone: $('#zOdl').value } }); $('#zasKom').innerHTML = '<span style="color:#3c9a5f">✓ Zapisane</span>'; ladujDoradce(); }
+  catch (e) { $('#zasKom').innerHTML = `<span style="color:#b0544a">${esc(e.message)}</span>`; }
+};
+
+// ---------- stan systemu (Magda) ----------
+async function ladujDiag() {
+  try {
+    const r = await api('fin_diagnoza'); const kiedy = t => t ? new Date(t).toLocaleString('pl-PL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'nigdy';
+    const ok = (b, t) => `<div style="padding:4px 0;border-bottom:1px solid #f0ecf4">${b ? '🟢' : '🔴'} ${t}</div>`;
+    const wy = r.wyciag; const bledy = [r.najmy && r.najmy.blad, r.trello && r.trello.blad, r.saldeo && r.saldeo.blad].filter(Boolean).length;
+    $('#diagKrotko').textContent = bledy ? `· błędy: ${bledy}` : '· wszystko działa';
+    $('#diagTresc').innerHTML = ok(!!wy, wy ? `Wyciąg: ${esc(kiedy(wy.ostatnia))} (${esc(wy.zrodlo || '')}), operacje do ${esc(wy.najnowszaData || '-')}, ostatnio ${wy.operacji} operacji, nowych ${wy.nowych}, potwierdzonych ${wy.potwierdzone}; stan konta ${wy.saldoZnane ? 'odczytany' : 'NIE odczytany z pliku'}` : 'Wyciąg: jeszcze nie wgrany')
+      + ok(r.najmy && !r.najmy.blad, `Arkusz NAJMY: ${r.najmy ? esc(kiedy(r.najmy.ostatnia)) + (r.najmy.blad ? ' - błąd: ' + esc(r.najmy.blad) : `, miesięcy: ${r.najmy.miesiecy}`) : 'jeszcze nie pobierany'}`)
+      + ok(r.trello.polaczone && !r.trello.blad, `Trello: ${r.trello.polaczone ? 'połączone, ' + esc(kiedy(r.trello.ostatnia)) + (r.trello.blad ? ' - błąd: ' + esc(r.trello.blad) : '') : 'niepołączone'}`)
+      + ok(r.zasadyUstawione, `Zasady doradczyni: ${r.zasadyUstawione ? 'ustawione' : 'domyślne (Dominika jeszcze nie zapisała)'}`)
+      + ok(!r.alarmy, `Przelewy bez potwierdzenia na wyciągu: ${r.alarmy}`)
+      + ok(r.doPrzejrzenia < 10, `Wpływy do przejrzenia: ${r.doPrzejrzenia}`)
+      + `<div style="padding:4px 0;color:var(--szary);font-size:14px">Pozycje w ${esc(r.miesiac)}: ${esc(Object.entries(r.statusy).map(([k, v]) => `${k.replace('wydatek:', 'wyd. ').replace('wplyw:', 'wpł. ')} ${v}`).join(', ') || 'brak')}</div><p class="info" style="margin:4px 0 0">Bez kwot i nazw - tylko stan działania.</p>`;
+  } catch (e) { $('#diagTresc').textContent = e.message; }
+}
+$('#btnDiag').onclick = ladujDiag;
+
 // Wyciąg z mBanku
 async function ladujWyciag() {
   try {
