@@ -57,11 +57,13 @@
   .klik { cursor:pointer; }
   .nr { display:inline-grid; place-items:center; width:22px; height:22px; border-radius:50%; background:var(--roz-j); color:var(--granat); font-size:12px; font-weight:500; margin-right:6px; }
   .pusto { color:var(--szary); font-size:14px; }
-  .dolny-pasek { position:fixed; left:0; right:0; bottom:0; z-index:40; display:flex; background:rgba(255,255,255,.96); border-top:1px solid #ece4e0; padding:6px 10px calc(6px + env(safe-area-inset-bottom)); gap:8px; }
-  .dolny-pasek button { flex:1; border:0; background:none; font-family:inherit; font-size:13px; color:var(--szary); padding:6px 0; border-radius:12px; display:flex; flex-direction:column; align-items:center; gap:2px; }
-  .dolny-pasek button.akt { color:var(--granat); background:#f1eff9; font-weight:700; }
-  .dolny-pasek button span { font-size:20px; line-height:1; }
-  body.z-paskiem main { padding-bottom:84px; }
+  .dolny-pasek { position:fixed; left:0; right:0; bottom:0; z-index:40; display:flex; background:#fff; border-top:1px solid var(--roz-j); box-shadow:0 -6px 24px rgba(46,49,146,.08); padding:8px 18px calc(8px + env(safe-area-inset-bottom)); gap:10px; border-radius:22px 22px 0 0; }
+  .dolny-pasek button { flex:1; border:0; background:none; font-family:inherit; font-size:10.5px; letter-spacing:.14em; text-transform:uppercase; color:var(--szary); padding:4px 0; display:flex; flex-direction:column; align-items:center; gap:5px; cursor:pointer; }
+  .dolny-pasek .ik { width:42px; height:42px; border-radius:50%; display:grid; place-items:center; border:1.5px solid var(--roz); color:var(--granat); background:#fff; transition:background .2s, color .2s, box-shadow .2s; }
+  .dolny-pasek .ik svg { width:21px; height:21px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
+  .dolny-pasek button.akt { color:var(--granat); font-weight:700; }
+  .dolny-pasek button.akt .ik { background:var(--granat); color:#fff; border-color:var(--granat); box-shadow:0 0 0 3px var(--roz-j), 0 6px 16px rgba(46,49,146,.25); }
+  body.z-paskiem main { padding-bottom:104px; }
   .kafle { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
   .kafel { background:#fff; border-radius:14px; padding:10px 12px; border:1px solid #f0e8e4; }
   .kafel b { display:block; font-size:19px; color:var(--granat); }
@@ -290,7 +292,7 @@
     </div>
     <div class="karta">
       <h3>Na telefonie</h3>
-      <p class="info" style="text-align:center">Wersja 17.12 b</p>
+      <p class="info" style="text-align:center">Wersja 17.12 c</p>
       <button class="glowny jasny" id="btnTour" style="margin-bottom:8px">Pokaż wprowadzenie do aplikacji</button>
       <button class="glowny" id="btnIkona">Dodaj ikonę Asystentki KRAMM na pulpit</button>
       <p class="info" id="ikonaInfo"></p>
@@ -426,7 +428,7 @@
     <div class="karta"><h3 style="margin-top:0">Rok <span id="finRokNr"></span></h3><div id="finRok" style="overflow-x:auto"><div class="pusto">Ładuję...</div></div>
       <button class="glowny jasny" id="btnNajmy" style="margin-top:10px">Pobierz najem z arkusza NAJMY</button><div id="najmyKom" style="text-align:center;font-size:14px;margin-top:6px;min-height:18px"></div></div>
   </section>
-  <nav class="dolny-pasek ukryty" id="dolnyPasek"><button type="button" class="akt" data-ekran="#ekranGlowny"><span>🎙️</span>Asystentka</button><button type="button" data-ekran="#ekranFinanse"><span>📊</span>Finanse</button></nav>
+  <nav class="dolny-pasek ukryty" id="dolnyPasek"><button type="button" class="akt" data-ekran="#ekranGlowny"><span class="ik"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg></span>Asystentka</button><button type="button" data-ekran="#ekranFinanse"><span class="ik"><svg viewBox="0 0 24 24"><path d="M4 20h16M6.5 20v-6M10.5 20V9M14.5 20v-4M18.5 20V6"/><path d="M5 9.5l5-4 4 3 5-4.5"/></svg></span>Finanse</button></nav>
 </main>
 <footer><div class="podpis"><small>by</small>Magdalena Pyrc</div></footer>
 
