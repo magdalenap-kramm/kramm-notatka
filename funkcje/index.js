@@ -21,6 +21,7 @@ const najmy = require('./najmy');
 const bank = require('./bank');
 const doradca = require('./doradca');
 const dziewczyny = require('./dziewczyny');
+const wlasciciele = require('./wlasciciele');
 const czujka = require('./czujka');
 
 admin.initializeApp();
@@ -154,6 +155,7 @@ async function zrobBrief(email) {
   a.dyzurDzis = (await dyzury.dnia(db, dzis).catch(() => [])).map(o => o.imie);
   // finanse: Dominika i Ada dostają w briefie płatności i stan miesiąca
   if (finanse.czyFinanse(email)) a.finanse = await finanse.doBriefu(db).catch(e => { logger.warn('finanse brief', e.message); return null; });
+  if (finanse.czyFinanse(email) && a.finanse) { const w = await wlasciciele.doBriefu(db).catch(() => null); if (w) a.finanse.przelewy_dla_wlascicieli = w; }
   if (finanse.czyFinanse(email) && a.finanse) { const d = await doradca.oblicz(db, finanse).catch(() => null); if (d) a.finanse.doradczyni = { status: d.status, bezpieczna_wyplata: d.bezpiecznaWyplata, stan_konta: d.saldo, rady: d.rady.slice(0, 2) }; }
   if (finanse.czyFinanse(email)) { const tr = await trello.doBriefu(db, email).catch(() => null); if (tr && a.finanse) a.finanse.trello = tr; else if (tr) a.finanse = { trello: tr }; }
   // Magda: 15. i ostatniego dnia miesiąca podaje Dominice zysk biura
@@ -379,6 +381,37 @@ exports.api = onRequest({ region: REGION, secrets: SEKRETY, cors: [/^https:\/\/m
         }
         if (body.akcja === 'fin_stale_usun') { await db.collection('finanse_stale').doc(String(body.id || '-')).set({ aktywny: false }, { merge: true }); return res.json({ ok: true }); }
         return res.status(400).json({ blad: 'Nieznana akcja' });
+      }
+      case 'wlasc_lista': case 'wlasc_dodaj': case 'wlasc_status': case 'wlasc_usun': case 'wlasc_kopiuj': {
+        const fin = finanse.czyFinanse(email);
+        if (!fin && !finanse.czyPodajeZysk(email)) return res.status(403).json({ blad: 'Brak dostępu' });
+        const m = /^\d{4}-\d{2}$/.test(body.miesiac || '') ? body.miesiac : czas.dzien().slice(0, 7);
+        const kto = a.nazwa || a.imie || email;
+        if (body.akcja === 'wlasc_dodaj') {
+          const wpisy = body.tekst ? wlasciciele.parsujLinie(body.tekst) : [{ nazwa: String(body.nazwa || '').trim().slice(0, 120), kwota: wlasciciele.kw(body.kwota) }].filter(w => w.nazwa && w.kwota > 0);
+          try {
+            const w = await wlasciciele.dodaj(db, { miesiac: m, rodzaj: body.rodzaj, wpisy, termin: body.termin, kto });
+            for (const e of finanse.FINANSE.filter(x => x !== email)) await wyslijPush(e, { tytul: 'Przelewy dla właścicieli', tresc: `${kto} dodała ${w.dodane} ${w.dodane === 1 ? 'przelew' : 'przelewy'} (${wlasciciele.RODZAJE[body.rodzaj]}): ${w.suma.toLocaleString('pl-PL')} zł`, url: './?finanse=1', tag: 'wlasc-' + m }).catch(() => {});
+          } catch (e) { return res.status(400).json({ blad: e.message }); }
+        }
+        if (body.akcja === 'wlasc_kopiuj') {
+          const poprz = new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7) - 2, 1)).toISOString().slice(0, 7);
+          const stare = (await wlasciciele.lista(db, poprz)).filter(p => p.rodzaj === body.rodzaj);
+          if (!stare.length) return res.status(400).json({ blad: 'W poprzednim miesiącu nie było takich przelewów' });
+          const juz = new Set((await wlasciciele.lista(db, m)).filter(p => p.rodzaj === body.rodzaj).map(p => p.nazwa.toLowerCase()));
+          await wlasciciele.dodaj(db, { miesiac: m, rodzaj: body.rodzaj, wpisy: stare.filter(p => !juz.has(p.nazwa.toLowerCase())).map(p => ({ nazwa: p.nazwa, kwota: p.kwota })), kto }).catch(() => {});
+        }
+        if (body.akcja === 'wlasc_status' || body.akcja === 'wlasc_usun') {
+          const dRef = wlasciciele.col(db).doc(String(body.id || '-')); const p = (await dRef.get()).data();
+          if (!p) return res.status(404).json({ blad: 'Nie ma takiej pozycji' });
+          if (body.akcja === 'wlasc_usun') { if (!fin && p.status !== 'do_wyslania') return res.status(403).json({ blad: 'Tę pozycję może usunąć tylko Dominika albo Ada' }); await dRef.delete(); }
+          else if (body.akcja === 'wlasc_status') {
+            if (!fin) return res.status(403).json({ blad: 'Status zmienia Dominika albo Ada' });
+            if (body.kwota !== undefined) { const k = wlasciciele.kw(body.kwota); if (k > 0) await dRef.update({ kwota: k }); }
+            if (body.status) await dRef.update({ status: body.status === 'wyslany' ? 'wyslany' : 'do_wyslania', zmiana: { kto, kiedy: Date.now() } });
+          }
+        }
+        return res.json({ miesiac: m, lista: await wlasciciele.lista(db, m), rodzaje: wlasciciele.RODZAJE, mogeZmieniac: fin });
       }
       case 'fin_dziewczyny': {
         if (!finanse.czyFinanse(email)) return res.status(403).json({ blad: 'Brak dostępu do finansów' });

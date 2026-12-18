@@ -69,6 +69,7 @@
   .kafel b { display:block; font-size:19px; color:var(--granat); }
   .kafel small { color:var(--szary); font-size:12px; }
   .kafel.duzy { grid-column:1/-1; background:var(--granat); border:0; }
+  .wlR { flex:1; border:1.5px solid var(--roz); background:#fff; color:var(--granat); border-radius:20px; padding:7px 0; font-family:inherit; font-size:14px; } .wlR.akt { background:var(--granat); color:#fff; border-color:var(--granat); }
   .hero { grid-column:1/-1; border-radius:18px; padding:16px 16px 14px; color:#fff; background:linear-gradient(135deg, var(--granat), var(--granat2)); box-shadow:0 8px 24px rgba(46,49,146,.22); }
   .hero.minus { background:linear-gradient(135deg, #9c3f36, #c0645a); }
   .hero small { display:block; opacity:.85; font-size:12.5px; letter-spacing:.04em; }
@@ -300,7 +301,7 @@
     </div>
     <div class="karta">
       <h3>Na telefonie</h3>
-      <p class="info" style="text-align:center">Wersja 17.12 d</p>
+      <p class="info" style="text-align:center">Wersja 18.12</p>
       <button class="glowny jasny" id="btnTour" style="margin-bottom:8px">Pokaż wprowadzenie do aplikacji</button>
       <button class="glowny" id="btnIkona">Dodaj ikonę Asystentki KRAMM na pulpit</button>
       <p class="info" id="ikonaInfo"></p>
@@ -396,6 +397,16 @@
         <button class="glowny jasny" id="btnZasady" style="margin-top:8px">Zapisz zasady</button><div id="zasKom" style="text-align:center;font-size:14px;margin-top:4px"></div></details></div>
     <div class="karta"><h3 style="margin-top:0">Do zapłaty<small id="finIleDoZ"></small></h3><div id="finWydatki"><div class="pusto">Ładuję...</div></div>
       <p class="info" style="margin:8px 0 0">„Wysłany” = przelew zlecony. Pozycja znika z listy dopiero po potwierdzeniu na koncie - robi to Asystentka sama po wgraniu wyciągu z mBanku (albo ręcznie „Potwierdź na koncie”).</p></div>
+    <div class="karta ukryty" id="kartaWlasc"><h3 style="margin-top:0">Przelewy dla właścicieli <small id="wlMies"></small></h3>
+      <p class="info" style="margin:0 0 8px">Wypłaty dla właścicieli na podstawie umów (bez faktur). Tylko nazwisko lub firma i kwota - numery kont zostają w mBanku. Nie wchodzą do wyniku KRAMM.</p>
+      <div id="wlSuma"></div><div id="wlLista"></div>
+      <details id="wlDodajDet" style="margin-top:10px"><summary style="cursor:pointer;font-weight:600;color:var(--granat)">+ Dodaj przelewy</summary>
+        <div style="display:flex;gap:6px;margin:8px 0"><button type="button" class="wlR akt" data-r="krotki">Krótki najem</button><button type="button" class="wlR" data-r="dlugi">Długi najem</button></div>
+        <textarea id="wlTekst" rows="4" placeholder="Jedna osoba w linii: nazwisko lub firma i kwota&#10;Kowalski 2500&#10;Nowak Sp. z o.o. 1 200,50" style="width:100%;box-sizing:border-box"></textarea>
+        <label style="font-size:14px;color:var(--szary)">Termin przelewu (opcjonalnie) <input type="date" id="wlTermin"></label>
+        <button class="glowny" id="btnWlDodaj" style="margin-top:8px">Dodaj</button>
+        <button class="glowny jasny" id="btnWlKopiuj" style="margin-top:6px">Skopiuj listę z poprzedniego miesiąca</button></details>
+      <div id="wlKom" style="text-align:center;font-size:14px;margin-top:6px;min-height:18px"></div></div>
     <div class="karta" id="kartaWyciag"><h3 style="margin-top:0">Wyciąg z mBanku</h3>
       <div id="wyciagStan" style="font-size:15px;margin-bottom:8px"></div>
       <label class="glowny" style="display:block;text-align:center;cursor:pointer">Wgraj wyciąg (CSV lub MT940)<input type="file" id="wyciagPlik" accept=".csv,.txt,.sta,.mt940,.940,text/csv,text/plain" style="display:none"></label>
@@ -732,13 +743,14 @@ function ustawPasek() {
   const jest = !!(profil && (profil.finanse || profil.adminka));
   $('#dolnyPasek').classList.toggle('ukryty', !jest); document.body.classList.toggle('z-paskiem', jest);
   $('#kartaZysk').classList.toggle('ukryty', !(profil && profil.podajeZysk));
+  if (profil && profil.podajeZysk && !profil.finanse) ladujWlasc();
   if (jest && /finanse=1/.test(location.search)) przelaczEkran('#ekranFinanse');
 }
 async function ladujFinanse(m) {
   if (!profil || !(profil.finanse || profil.adminka)) return;
   $('#kartaDemo').classList.toggle('ukryty', !FIN_DEMO); $('#kartaDiag').classList.toggle('ukryty', !profil.adminka);
   if (profil.adminka) ladujDiag();
-  ladujDoradce();
+  ladujDoradce(); ladujWlasc();
   finM = m || finM || dzisISO().slice(0, 7);
   $('#finMiesiac').textContent = `${MIES[+finM.slice(5) - 1]} ${finM.slice(0, 4)}`;
   try {
@@ -848,6 +860,35 @@ $('#btnDorPytaj').onclick = async () => {
 $('#btnZasady').onclick = async () => {
   try { await api('doradca_zasady', { zasady: { minimumMiesiecy: $('#zMin').value, poduszkaMiesiecy: $('#zPod').value, odkladajProcent: $('#zOdk').value, podatkiProcent: $('#zPodat').value, poduszkaOdlozone: $('#zOdl').value } }); $('#zasKom').innerHTML = '<span style="color:#3c9a5f">✓ Zapisane</span>'; ladujDoradce(); }
   catch (e) { $('#zasKom').innerHTML = `<span style="color:#b0544a">${esc(e.message)}</span>`; }
+};
+
+// ---------- przelewy dla właścicieli (Ada, Magda -> Dominika) ----------
+let wlRodzaj = 'krotki';
+document.querySelectorAll('.wlR').forEach(b => b.onclick = () => { wlRodzaj = b.dataset.r; document.querySelectorAll('.wlR').forEach(x => x.classList.toggle('akt', x === b)); });
+function wlMiesiac() { return (profil && profil.finanse && typeof finM !== 'undefined' && finM) || dzisISO().slice(0, 7); }
+async function ladujWlasc() {
+  if (!profil || !(profil.finanse || profil.podajeZysk)) return;
+  const k = $('#kartaWlasc'); k.classList.remove('ukryty');
+  if (!profil.finanse && k.parentElement.id !== 'ekranGlowny') { const z = $('#kartaZysk'); z.parentElement.insertBefore(k, z.nextSibling); }
+  try { rysujWlasc(await api('wlasc_lista', { miesiac: wlMiesiac() })); } catch (e) { $('#wlLista').innerHTML = `<div class="pusto">${esc(e.message)}</div>`; }
+}
+function rysujWlasc(r) {
+  $('#wlMies').textContent = '· ' + MIES[+r.miesiac.slice(5) - 1].toLowerCase();
+  const czeka = r.lista.filter(p => p.status === 'do_wyslania'), suma = l => l.reduce((a, p) => a + p.kwota, 0);
+  const wg = rd => r.lista.filter(p => p.rodzaj === rd);
+  $('#wlSuma').innerHTML = r.lista.length ? `<div style="display:flex;gap:8px;margin-bottom:8px">${['krotki', 'dlugi'].map(rd => `<div class="kafel" style="flex:1"><small>${rd === 'krotki' ? 'Krótki najem' : 'Długi najem'}</small><b>${zl(suma(wg(rd)))}</b><small>${wg(rd).filter(p => p.status === 'do_wyslania').length} do wysłania</small></div>`).join('')}</div>${czeka.length ? `<div style="font-size:15px;margin-bottom:6px">Do wysłania: <b>${zl(suma(czeka))}</b> (${czeka.length})</div>` : '<div style="font-size:15px;color:#1f7a45;margin-bottom:6px">✓ Wszystkie wysłane</div>'}` : '';
+  $('#wlLista').innerHTML = r.lista.length ? r.lista.map(p => `<div class="fpoz"><div class="opis"><div>${esc(p.nazwa)}</div><small style="color:var(--szary)">${p.rodzaj === 'krotki' ? 'krótki' : 'długi'}${p.termin ? ' · ' + esc(nazwaDnia(p.termin)) : ''} · dodała ${esc(p.dodala || '')}</small><br>${p.status === 'wyslany' ? '<span class="st" style="background:#e3f4e8;color:#1f7a45">Wysłany ✓</span>' : ''}${r.mogeZmieniac ? (p.status === 'wyslany' ? ` <button data-wlst="${esc(p.id)}" data-s="do_wyslania" style="background:none;border:none;color:var(--szary);font-size:13px">cofnij</button>` : `<button data-wlst="${esc(p.id)}" data-s="wyslany">Wysłany ✓</button>`) : ''}${r.mogeZmieniac || p.status === 'do_wyslania' ? ` <button data-wlus="${esc(p.id)}" style="background:none;border:none;color:#b0544a;font-size:13px">usuń</button>` : ''}</div><div class="kw">${zl(p.kwota)}</div></div>`).join('') : '<div class="pusto">Brak przelewów w tym miesiącu.</div>';
+  document.querySelectorAll('[data-wlst]').forEach(b => b.onclick = async () => { b.disabled = true; try { rysujWlasc(await api('wlasc_status', { id: b.dataset.wlst, status: b.dataset.s, miesiac: r.miesiac })); } catch (e) { $('#wlKom').textContent = e.message; } });
+  document.querySelectorAll('[data-wlus]').forEach(b => b.onclick = async () => { b.disabled = true; try { rysujWlasc(await api('wlasc_usun', { id: b.dataset.wlus, miesiac: r.miesiac })); } catch (e) { $('#wlKom').textContent = e.message; } });
+}
+$('#btnWlDodaj').onclick = async () => {
+  const b = $('#btnWlDodaj'); b.disabled = true;
+  try { rysujWlasc(await api('wlasc_dodaj', { miesiac: wlMiesiac(), rodzaj: wlRodzaj, tekst: $('#wlTekst').value, termin: $('#wlTermin').value })); $('#wlTekst').value = ''; $('#wlKom').innerHTML = '<span style="color:#3c9a5f">✓ Dodane - Dominika i Ada dostały powiadomienie</span>'; }
+  catch (e) { $('#wlKom').innerHTML = `<span style="color:#b0544a">${esc(e.message)}</span>`; } finally { b.disabled = false; }
+};
+$('#btnWlKopiuj').onclick = async () => {
+  try { rysujWlasc(await api('wlasc_kopiuj', { miesiac: wlMiesiac(), rodzaj: wlRodzaj })); $('#wlKom').innerHTML = '<span style="color:#3c9a5f">✓ Skopiowane - popraw kwoty, jeśli się zmieniły</span>'; }
+  catch (e) { $('#wlKom').innerHTML = `<span style="color:#b0544a">${esc(e.message)}</span>`; }
 };
 
 // ---------- kto ile przynosi (Tabela Dziewczyny Kramm + wypłaty) ----------
